@@ -1,14 +1,14 @@
 {
-  "name": "TaxFlow — tax optimizer",
-  "short_name": "TaxFlow",
+  "name": "TAXFLOW by ClarityPath",
+  "short_name": "TAXFLOW",
   "description": "One private tax profile to optimize your tax returns, Roth conversions and portfolio. Data stays on your device.",
   "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f1f5f9",
-  "theme_color": "#0f766e",
+  "background_color": "#eefff6",
+  "theme_color": "#3d5247",
   "categories": ["finance", "productivity"],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

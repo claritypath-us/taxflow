@@ -38,14 +38,14 @@
 {#if !standalone && !installed}
   <div class="relative">
     <button class="btn bg-white/15 text-white border-white/30 hover:bg-white/25" onclick={install} aria-expanded={showHelp}>
-      Install app
+      Install
     </button>
     {#if showHelp}
       <div class="absolute right-0 mt-2 w-72 card text-sm text-slate-800 z-50 shadow-lg" role="dialog" aria-label="How to install">
         {#if ios}
           Tap the <strong>Share</strong> button in Safari, then <strong>Add to Home Screen</strong>.
         {:else}
-          Use your browser menu: <strong>Install TaxFlow</strong> (Chrome / Edge) or <strong>Add to Home Screen</strong> (Android).
+          Use your browser menu: <strong>Install TAXFLOW</strong> (Chrome / Edge) or <strong>Add to Home Screen</strong> (Android).
         {/if}
         <button class="btn-ghost w-full mt-2" onclick={() => (showHelp = false)}>Close</button>
       </div>

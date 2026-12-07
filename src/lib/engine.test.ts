@@ -7,7 +7,7 @@ import { simulatePath } from './sim/simulatePath';
 import { compare } from './sim/compare';
 import { rmdStartAge, calcRMD } from './sim/rmd';
 import { acaNetPremium } from './sim/aca';
-import { profileFromTemplate } from './profile/types';
+import { profileFromTemplate } from './profile/fixtures';
 import { profileToScenario, profileToTaxLevers } from './profile/adapters';
 
 const load = (y: number): TaxRules =>

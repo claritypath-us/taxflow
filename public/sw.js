@@ -1,10 +1,10 @@
-/* TaxFlow service worker — offline-capable app shell.
+/* TAXFLOW service worker — offline-capable app shell.
  * All user data lives in the browser's IndexedDB, never in this cache.
  *  - Navigations: network-first, cached shell fallback (works offline).
  *  - Same-origin assets & YAML configs: stale-while-revalidate.
  * Bump CACHE on each release that must evict old assets.
  */
-const CACHE = 'taxflow-v1';
+const CACHE = 'taxflow-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 

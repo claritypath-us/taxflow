@@ -1,14 +1,15 @@
 import { get, writable } from 'svelte/store';
-import {
-  blankProfile, newId, normalizeProfile, profileFromTemplate,
-  type TaxProfile, type TemplateId,
-} from '../profile/types';
-import {
-  dbDeleteProfile, dbGetActiveId, dbListProfiles, dbPutProfile, dbSetActiveId, requestPersistence,
-} from '../profile/db';
+import { blankProfile, newId, normalizeProfile, type TaxProfile } from '../profile/types';
+import { dbDeleteProfile, dbListProfiles, dbPutProfile, requestPersistence } from '../profile/db';
 
-/** The profile every tab reads from and edits. Bind inputs to `$activeProfile.<path>`. */
-export const activeProfile = writable<TaxProfile>(blankProfile('Loading…'));
+/**
+ * The profile every tab reads from and edits. Bind inputs to `$activeProfile.<path>`.
+ * Holds an empty placeholder (never saved) until the user picks or creates a profile;
+ * check `hasActive` before showing anything that depends on it.
+ */
+export const activeProfile = writable<TaxProfile>(blankProfile('No profile'));
+/** True only after the user explicitly opened or created a profile this session. */
+export const hasActive = writable(false);
 /** All saved profiles (summary list for the switcher). */
 export const profileList = writable<TaxProfile[]>([]);
 /** True once IndexedDB has been read. */
@@ -23,7 +24,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** Persist the active profile shortly after the last edit. */
 activeProfile.subscribe(p => {
-  if (hydrating) return;
+  if (hydrating || !get(hasActive)) return;
   saveState.set('saving');
   clearTimeout(timer);
   timer = setTimeout(async () => {
@@ -43,28 +44,32 @@ async function activate(p: TaxProfile, persist: boolean): Promise<void> {
   clearTimeout(timer);
   hydrating = true;
   activeProfile.set(p);
+  hasActive.set(true);
   hydrating = false;
+  saveState.set('saved');
   if (persist) {
     await dbPutProfile(p);
     profileList.update(l => [p, ...l.filter(x => x.id !== p.id)]);
   }
-  await dbSetActiveId(p.id);
 }
 
-/** Load profiles from IndexedDB; seed a first profile on first run. */
+/** Close the open profile (saving it first) and return to the picker. */
+export async function closeProfile(): Promise<void> {
+  await flush();
+  hydrating = true;
+  hasActive.set(false);
+  activeProfile.set(blankProfile('No profile'));
+  hydrating = false;
+}
+
+/**
+ * Load the saved-profile list from IndexedDB. Nothing is opened automatically:
+ * the user must pick a profile or create one, so no one's data appears by default.
+ */
 export async function initProfiles(): Promise<void> {
   storagePersistent.set(await requestPersistence().catch(() => false));
-  let list = await dbListProfiles().catch(() => []);
-  list = list.map(normalizeProfile);
-  if (list.length === 0) {
-    const first = profileFromTemplate('retired-hnw', 'My profile');
-    await dbPutProfile(first);
-    list = [first];
-  }
+  const list = (await dbListProfiles().catch(() => [])).map(normalizeProfile);
   profileList.set(list);
-  const activeId = await dbGetActiveId().catch(() => null);
-  const chosen = list.find(p => p.id === activeId) ?? list[0];
-  await activate(chosen, false);
   profilesReady.set(true);
 }
 
@@ -75,10 +80,10 @@ export async function switchProfile(id: string): Promise<void> {
   if (target) await activate(target, false);
 }
 
-/** Create a new profile from a template and open it. */
-export async function createProfile(template: TemplateId, name: string): Promise<void> {
+/** Create a new empty profile and open it. */
+export async function createProfile(name: string): Promise<void> {
   await flush();
-  await activate(profileFromTemplate(template, name), true);
+  await activate(blankProfile(name), true);
 }
 
 /** Duplicate the active profile ("save as"). */
@@ -96,17 +101,14 @@ export async function removeProfile(id: string): Promise<void> {
   await dbDeleteProfile(id);
   const rest = get(profileList).filter(p => p.id !== id);
   profileList.set(rest);
-  if (get(activeProfile).id === id) {
-    if (rest.length > 0) await activate(rest[0], false);
-    else await activate(blankProfile('My profile'), true);
-  }
+  if (get(hasActive) && get(activeProfile).id === id) await closeProfile();
 }
 
 /** Write any debounced edit immediately. */
 export async function flush(): Promise<void> {
   clearTimeout(timer);
   const p = get(activeProfile);
-  if (get(saveState) === 'saving') {
+  if (get(hasActive) && get(saveState) === 'saving') {
     const stamped = { ...p, updatedAt: Date.now() };
     await dbPutProfile(stamped);
     profileList.update(l => [stamped, ...l.filter(x => x.id !== stamped.id)]);
@@ -136,7 +138,6 @@ export async function importProfiles(text: string): Promise<number> {
     await dbPutProfile(p);
     profileList.update(l => [p, ...l]);
     n++;
-    if (n === items.length) await activate(p, false);
   }
   return n;
 }

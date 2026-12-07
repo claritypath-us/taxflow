@@ -14,7 +14,7 @@
 2. **Duplicated, already-drifted tax core.** roth-talaivaa's copy of the interpreter had the spouse senior-bonus fix; tax-talaivaa's did not.
    roth's rule YAMLs lacked 2026 and the CA/NJ/TX/FL states. Both said "mirror manually".
 3. **Three different stacks / versions** for what is one product.
-4. **Modeling gaps that mattered for HNW and early retirees** (all addressed in TaxFlow unless noted):
+4. **Modeling gaps that mattered for HNW and early retirees** (all addressed in TAXFLOW unless noted):
    - RMDs started at 73 for everyone (a TODO in the code); anyone born 1960+ starts at 75. Fixed.
    - Social Security taxation ignored Roth conversions, interest, dividends and gains in provisional income,
      so conversions understated the "tax torpedo". Fixed.
@@ -25,10 +25,10 @@
    - Taxable-account interest and dividends were never taxed in the multi-year plan. Added (yield drag).
    - Pre-Medicare marketplace insurance and the ACA subsidy cliff were absent. Added (premium, credit, cliff-aware conversion).
    - NIIT excluded short-term gains. Fixed.
-5. **ef-talaivaa** is a standalone frontier tool; it had no notion of account type or tax drag. TaxFlow adds after-tax returns for taxable accounts.
+5. **ef-talaivaa** is a standalone frontier tool; it had no notion of account type or tax drag. TAXFLOW adds after-tax returns for taxable accounts.
 6. **Not carried over:** Sankey / budget pie views from tax-talaivaa (components are in `components/tax/` but not wired), per-lever slider UI (replaced by the profile + what-if sliders).
 
-## Known limits in TaxFlow (planning-grade, not filing-grade)
+## Known limits in TAXFLOW (planning-grade, not filing-grade)
 - State tax starts from federal taxable income less exclusions; state-specific deductions/credits are not modeled. NJ exclusion is approximated.
 - No AMT computation (warning only), QBI deduction, self-employment tax in totals, credits other than child tax credit, or Medicaid.
 - ACA parameters are 2026 estimates (FPL, applicable percentages) indexed forward; enhanced credits are a toggle. Confirm current law.

@@ -1,8 +1,19 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand: #0f766e;
-  --color-brand-dark: #115e59;
+  /* ClarityPath sage palette (from the logo, #6a8878 / #eefff6); remaps Tailwind's teal-* scale. */
+  --color-teal-50: #f1faf5;
+  --color-teal-100: #e0f3e9;
+  --color-teal-200: #c2e5d3;
+  --color-teal-300: #9bcdb5;
+  --color-teal-400: #7aa892;
+  --color-teal-500: #6a8878;
+  --color-teal-600: #587566;
+  --color-teal-700: #4a6356;
+  --color-teal-800: #3d5247;
+  --color-teal-900: #31423a;
+  --color-brand: #6a8878;
+  --color-brand-dark: #3d5247;
   --color-ink: #0f172a;
   --breakpoint-xs: 375px;
 }

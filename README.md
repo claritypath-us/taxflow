@@ -1,4 +1,6 @@
-# TaxFlow
+# TAXFLOW
+
+By [ClarityPath](https://claritypath.us). Live at **claritypath.us/taxflow**.
 
 One private tax profile that drives three optimizers. **Not a tax-filing app.**
 
@@ -21,6 +23,7 @@ were Svelte and the owner asked to keep it (recorded in `AGENTS.md`).
 
 ## Install and data privacy
 
+- Starts empty: no profile is pre-filled or auto-opened. Pick, create or import one each visit.
 - Installable PWA (manifest + service worker): "Install app" in Chrome/Edge/Android, "Add to Home Screen" on iOS.
 - Works offline after the first load.
 - Profiles are stored **only in the browser's IndexedDB** on that device. Nothing is uploaded.

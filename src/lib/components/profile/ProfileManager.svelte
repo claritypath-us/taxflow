@@ -1,11 +1,9 @@
 <script lang="ts">
   import {
     activeProfile, profileList, switchProfile, createProfile, duplicateActive, removeProfile,
-    exportProfiles, importProfiles, saveState, storagePersistent,
+    exportProfiles, importProfiles, saveState, storagePersistent, closeProfile,
   } from '../../stores/profiles';
-  import { TEMPLATES, type TemplateId } from '../../profile/types';
 
-  let newTemplate = $state<TemplateId>('blank');
   let message = $state('');
   let fileInput: HTMLInputElement;
 
@@ -31,7 +29,7 @@
       const n = await importProfiles(await f.text());
       message = `Imported ${n} profile${n === 1 ? '' : 's'}.`;
     } catch {
-      message = 'That file is not a TaxFlow export.';
+      message = 'That file is not a TAXFLOW export.';
     }
     (e.currentTarget as HTMLInputElement).value = '';
   }
@@ -69,19 +67,12 @@
   </div>
 
   <div class="flex flex-wrap gap-2 items-end">
-    <div class="flex gap-2 items-end">
-      <div>
-        <label for="pm-tpl" class="field-label">New from template</label>
-        <select id="pm-tpl" class="input" bind:value={newTemplate}>
-          {#each TEMPLATES as t (t.id)}<option value={t.id}>{t.label}</option>{/each}
-        </select>
-      </div>
-      <button class="btn-primary" onclick={() => ask('Name for the new profile', TEMPLATES.find(t => t.id === newTemplate)?.label ?? '', (n) => createProfile(newTemplate, n))}>New</button>
-    </div>
+    <button class="btn-primary" onclick={() => ask('Name for the new profile', '', createProfile)}>New profile</button>
     <button class="btn-ghost" onclick={() => ask('Save a copy as…', `${$activeProfile.name} copy`, duplicateActive)}>Save as copy</button>
     <button class="btn-ghost" onclick={() => download(false)}>Export</button>
     <button class="btn-ghost" onclick={() => download(true)}>Export all</button>
     <button class="btn-ghost" onclick={() => fileInput.click()}>Import</button>
+    <button class="btn-ghost" onclick={closeProfile}>Close profile</button>
     <button class="btn-danger" onclick={remove}>Delete</button>
     <input bind:this={fileInput} type="file" accept="application/json,.json" class="hidden" onchange={onImport} />
   </div>

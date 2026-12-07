@@ -5,7 +5,8 @@ import yaml from 'js-yaml';
 import type { TaxRules } from './tax-core/types/taxRules';
 import { simulatePath } from './sim/simulatePath';
 import { fplFor } from './sim/aca';
-import { blankProfile, normalizeProfile, profileFromTemplate } from './profile/types';
+import { blankProfile, normalizeProfile } from './profile/types';
+import { profileFromTemplate } from './profile/fixtures';
 import { profileToScenario } from './profile/adapters';
 import { dbDeleteProfile, dbGetActiveId, dbListProfiles, dbPutProfile, dbSetActiveId } from './profile/db';
 
