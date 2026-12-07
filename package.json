@@ -27,6 +27,7 @@
     "@types/js-yaml": "^4.0.9",
     "fake-indexeddb": "^6.2.9",
     "gh-pages": "^6.3.0",
+    "picomatch": "^4.0.7",
     "svelte": "^5.60.2",
     "svelte-check": "^4.7.9",
     "tailwindcss": "^4.3.5",
