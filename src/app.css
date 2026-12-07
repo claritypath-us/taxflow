@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #0f766e;
+  --color-brand-dark: #115e59;
+  --color-ink: #0f172a;
+  --breakpoint-xs: 375px;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: #f1f5f9;
+    color: #0f172a;
+    font-family: Inter, Roboto, system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  button, select, input, summary { min-height: 44px; }
+  input[type='checkbox'] { min-height: 0; }
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 px-4 rounded-lg text-sm font-medium border
+         transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+@layer components {
+  .card { @apply bg-white rounded-xl shadow-sm border border-slate-200 p-4 md:p-5; }
+  .btn-primary { @apply btn bg-teal-700 text-white border-teal-700 hover:bg-teal-800; }
+  .btn-ghost { @apply btn bg-white text-slate-800 border-slate-300 hover:bg-slate-100; }
+  .btn-danger { @apply btn bg-white text-red-700 border-red-300 hover:bg-red-50; }
+  .field-label { @apply block text-xs font-medium uppercase tracking-wide text-slate-500 mb-1; }
+  .input {
+    @apply w-full rounded-lg border border-slate-300 bg-white px-3 text-base
+           focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500;
+    min-height: 44px;
+  }
+  .chip { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium; }
+  .h-section { @apply text-lg font-semibold text-slate-900; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white !important; }
+  .card { box-shadow: none !important; border: 1px solid #ddd !important; break-inside: avoid; }
+}

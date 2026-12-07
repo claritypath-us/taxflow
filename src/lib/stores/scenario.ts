@@ -1,0 +1,28 @@
+import { derived, get, type Readable } from 'svelte/store';
+import { activeProfile } from './profiles';
+import { profileToScenario } from '../profile/adapters';
+import type { ScenarioInputs } from '../types/scenario';
+
+const derivedScenario = derived(activeProfile, p => profileToScenario(p));
+
+/**
+ * Roth-simulator scenario derived from the active tax profile.
+ *
+ * Read-only apart from the conversion strategy: charts that tweak the
+ * strategy (sweep optimum, quick verdict) call `update`, and only the
+ * strategy is written back to the profile. Everything else is edited on the
+ * Profile tab so there is a single source of truth.
+ */
+export const scenarioStore: Readable<ScenarioInputs> & {
+  update(fn: (s: ScenarioInputs) => ScenarioInputs): void;
+  set(s: ScenarioInputs): void;
+} = {
+  subscribe: derivedScenario.subscribe,
+  update(fn) {
+    const next = fn(structuredClone(get(derivedScenario)));
+    activeProfile.update(p => ({ ...p, plans: { ...p.plans, rothStrategy: next.strategy } }));
+  },
+  set(s) {
+    activeProfile.update(p => ({ ...p, plans: { ...p.plans, rothStrategy: s.strategy } }));
+  },
+};

@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import yaml from 'js-yaml';
+import type { TaxRules } from './tax-core/types/taxRules';
+import { interpret } from './tax-core/interpreter';
+import { simulatePath } from './sim/simulatePath';
+import { compare } from './sim/compare';
+import { rmdStartAge, calcRMD } from './sim/rmd';
+import { acaNetPremium } from './sim/aca';
+import { profileFromTemplate } from './profile/types';
+import { profileToScenario, profileToTaxLevers } from './profile/adapters';
+
+const load = (y: number): TaxRules =>
+  yaml.load(fs.readFileSync(`public/tax-configs/tax-${y}.yml`, 'utf8')) as TaxRules;
+const rules = load(2026);
+
+describe('tax interpreter', () => {
+  it('parses all rule years incl. state retirement exclusions', () => {
+    for (const y of [2024, 2025, 2026]) {
+      const r = load(y);
+      expect(r.states.GA.retirement_exclusion?.tiers?.length).toBe(2);
+      expect(r.states.IL.retirement_exclusion?.full).toBe(true);
+    }
+  });
+
+  it('exempts Social Security and applies GA retirement exclusion', () => {
+    const base = { filing_status: 'single', age: 66, state: 'GA' };
+    const noEx = interpret(rules, { ...base, wages_income: 100000 });
+    const ex = interpret(rules, { ...base, retirement_income: 100000 });
+    expect(ex.stateTax).toBeLessThan(noEx.stateTax);
+    const ss = interpret(rules, { ...base, social_security_benefits: 40000, retirement_income: 60000 });
+    expect(ss.taxableSocialSecurity).toBeGreaterThan(0);
+    expect(ss.stateTaxableIncome).toBeLessThan(ss.taxableIncome);
+  });
+
+  it('deducts medical expenses only above 7.5% of AGI', () => {
+    const l = { filing_status: 'single', age: 40, wages_income: 100000, state: 'none' };
+    expect(interpret(rules, { ...l, medical_expenses: 7000 }).deductionBreakdown.medical).toBe(0);
+    expect(interpret(rules, { ...l, medical_expenses: 20000 }).deductionBreakdown.medical).toBe(12500);
+  });
+
+  it('lets excess deductions shelter capital gains', () => {
+    const r = interpret(rules, { filing_status: 'single', age: 40, capital_gains: 50000, state: 'none' });
+    expect(r.federalTax + r.capitalGainsTax).toBeLessThan(50000 * 0.15);
+  });
+});
+
+describe('RMD and ACA', () => {
+  it('starts RMDs at 75 for 1960+ births', () => {
+    expect(rmdStartAge(1966)).toBe(75);
+    expect(rmdStartAge(1955)).toBe(73);
+    expect(calcRMD(1_000_000, 74, rmdStartAge(1966))).toBe(0);
+    expect(calcRMD(1_000_000, 75, rmdStartAge(1966))).toBeGreaterThan(0);
+  });
+
+  it('shows the 400% FPL cliff without enhanced credits', () => {
+    const under = acaNetPremium(12000, 60000, 1, 2026, 0.025, false);
+    const over = acaNetPremium(12000, 70000, 1, 2026, 0.025, false);
+    expect(under.subsidy).toBeGreaterThan(0);
+    expect(over.subsidy).toBe(0);
+    expect(acaNetPremium(12000, 70000, 1, 2026, 0.025, true).subsidy).toBeGreaterThan(0);
+  });
+});
+
+describe('unified profile → engines', () => {
+  const p = profileFromTemplate('retired-hnw');
+
+  it('derives ages from birth year', () => {
+    expect(profileToScenario(p).currentAge).toBe(60);
+  });
+
+  it('single-year tax is finite and positive', () => {
+    const r = interpret(rules, profileToTaxLevers(p));
+    expect(Number.isFinite(r.totalTax)).toBe(true);
+    expect(r.totalTax).toBeGreaterThan(0);
+  });
+
+  it('simulates the full horizon with ACA premiums before 65 only', () => {
+    const path = simulatePath(profileToScenario(p), rules, { startYear: 2026 });
+    expect(path.years.length).toBe(95 - 60 + 1);
+    expect(path.years.every(y => Number.isFinite(y.totalTax))).toBe(true);
+    expect(path.years[0].acaNetPremium).toBeGreaterThan(0);
+    expect(path.years.find(y => y.age === 66)!.acaNetPremium).toBe(0);
+    expect(path.years.find(y => y.age === 74)!.rmd).toBe(0);
+    expect(path.years.find(y => y.age === 75)!.rmd).toBeGreaterThan(0);
+  });
+
+  it('compares strategy against no conversion', () => {
+    const c = compare(profileToScenario(p), rules, { startYear: 2026 });
+    expect(c.withStrategy.totalConverted).toBeGreaterThan(0);
+    expect(c.withoutStrategy.totalConverted).toBe(0);
+  });
+});

@@ -1,0 +1,428 @@
+# Sample cache. External tool overwrites this file.
+# Each holding: yahoo_symbol, expected_return (annualized, decimal),
+# ann_volatility (annualized stdev, decimal), corr_vs_spy, months_of_data.
+holdings:
+    - yahoo_symbol: GOOG
+      expected_return: 0.21688
+      ann_volatility: 0.313429
+      corr_vs_spy: 0.6279
+      months_of_data: 60.0
+
+    - yahoo_symbol: VOO
+      expected_return: 0.128481
+      ann_volatility: 0.161309
+      corr_vs_spy: 1.0
+      months_of_data: 60.0
+
+    - yahoo_symbol: SCHG
+      expected_return: 0.13179
+      ann_volatility: 0.201983
+      corr_vs_spy: 0.9374
+      months_of_data: 60.0
+
+    - yahoo_symbol: NVDA
+      expected_return: 0.588008
+      ann_volatility: 0.505944
+      corr_vs_spy: 0.6973
+      months_of_data: 60.0
+
+    - yahoo_symbol: VTV
+      expected_return: 0.120571
+      ann_volatility: 0.144608
+      corr_vs_spy: 0.8522
+      months_of_data: 60.0
+
+    - yahoo_symbol: AAPL
+      expected_return: 0.157157
+      ann_volatility: 0.248091
+      corr_vs_spy: 0.6954
+      months_of_data: 60.0
+
+    - yahoo_symbol: VTI
+      expected_return: 0.118883
+      ann_volatility: 0.163587
+      corr_vs_spy: 0.9966
+      months_of_data: 60.0
+
+    - yahoo_symbol: VONG
+      expected_return: 0.127979
+      ann_volatility: 0.194052
+      corr_vs_spy: 0.9503
+      months_of_data: 60.0
+
+    - yahoo_symbol: AVGO
+      expected_return: 0.531444
+      ann_volatility: 0.414724
+      corr_vs_spy: 0.5562
+      months_of_data: 60.0
+
+    - yahoo_symbol: MSFT
+      expected_return: 0.070877
+      ann_volatility: 0.251591
+      corr_vs_spy: 0.7014
+      months_of_data: 60.0
+
+    - yahoo_symbol: TSM
+      expected_return: 0.332572
+      ann_volatility: 0.362363
+      corr_vs_spy: 0.6015
+      months_of_data: 60.0
+
+    - yahoo_symbol: INTC
+      expected_return: 0.214393
+      ann_volatility: 0.689168
+      corr_vs_spy: 0.4961
+      months_of_data: 60.0
+
+    - yahoo_symbol: GOOGL
+      expected_return: 0.220094
+      ann_volatility: 0.315634
+      corr_vs_spy: 0.6263
+      months_of_data: 60.0
+
+    - yahoo_symbol: TSLA
+      expected_return: 0.13307
+      ann_volatility: 0.594056
+      corr_vs_spy: 0.4736
+      months_of_data: 60.0
+
+    - yahoo_symbol: AMZN
+      expected_return: 0.077786
+      ann_volatility: 0.33441
+      corr_vs_spy: 0.6976
+      months_of_data: 60.0
+
+    - yahoo_symbol: META
+      expected_return: 0.12148
+      ann_volatility: 0.418918
+      corr_vs_spy: 0.4616
+      months_of_data: 60.0
+
+    - yahoo_symbol: VIG
+      expected_return: 0.102313
+      ann_volatility: 0.140861
+      corr_vs_spy: 0.9394
+      months_of_data: 60.0
+
+    - yahoo_symbol: VUG
+      expected_return: 0.12512
+      ann_volatility: 0.206211
+      corr_vs_spy: 0.9416
+      months_of_data: 60.0
+
+    - yahoo_symbol: JPM
+      expected_return: 0.199402
+      ann_volatility: 0.237282
+      corr_vs_spy: 0.6668
+      months_of_data: 60.0
+
+    - yahoo_symbol: QQQ
+      expected_return: 0.155816
+      ann_volatility: 0.208999
+      corr_vs_spy: 0.9285
+      months_of_data: 60.0
+
+    - yahoo_symbol: SPY
+      expected_return: 0.12783
+      ann_volatility: 0.161222
+      corr_vs_spy: 1.0
+      months_of_data: 60.0
+
+    - yahoo_symbol: LRCX
+      expected_return: 0.45706
+      ann_volatility: 0.462524
+      corr_vs_spy: 0.619
+      months_of_data: 60.0
+
+    - yahoo_symbol: PANW
+      expected_return: 0.398126
+      ann_volatility: 0.417195
+      corr_vs_spy: 0.3395
+      months_of_data: 60.0
+
+    - yahoo_symbol: SCHD
+      expected_return: 0.085044
+      ann_volatility: 0.15395
+      corr_vs_spy: 0.7441
+      months_of_data: 60.0
+
+    - yahoo_symbol: V
+      expected_return: 0.080231
+      ann_volatility: 0.195506
+      corr_vs_spy: 0.6108
+      months_of_data: 60.0
+
+    - yahoo_symbol: FILL
+      expected_return: 0.13711
+      ann_volatility: 0.23067
+      corr_vs_spy: 0.369
+      months_of_data: 53.0
+
+    - yahoo_symbol: CRWD
+      expected_return: 0.24961
+      ann_volatility: 0.553473
+      corr_vs_spy: 0.3486
+      months_of_data: 60.0
+
+    - yahoo_symbol: MU
+      expected_return: 0.694815
+      ann_volatility: 0.665293
+      corr_vs_spy: 0.5141
+      months_of_data: 60.0
+
+    - yahoo_symbol: ASML
+      expected_return: 0.20739
+      ann_volatility: 0.418747
+      corr_vs_spy: 0.6677
+      months_of_data: 60.0
+
+    - yahoo_symbol: APH
+      expected_return: 0.379382
+      ann_volatility: 0.270063
+      corr_vs_spy: 0.7296
+      months_of_data: 60.0
+
+    - yahoo_symbol: ABBV
+      expected_return: 0.209694
+      ann_volatility: 0.235328
+      corr_vs_spy: 0.1821
+      months_of_data: 60.0
+
+    - yahoo_symbol: XOM
+      expected_return: 0.23192
+      ann_volatility: 0.270292
+      corr_vs_spy: 0.1012
+      months_of_data: 60.0
+
+    - yahoo_symbol: WMT
+      expected_return: 0.192316
+      ann_volatility: 0.207931
+      corr_vs_spy: 0.4664
+      months_of_data: 60.0
+
+    - yahoo_symbol: ADI
+      expected_return: 0.20747
+      ann_volatility: 0.300731
+      corr_vs_spy: 0.6238
+      months_of_data: 60.0
+
+    - yahoo_symbol: VGT
+      expected_return: 0.18807
+      ann_volatility: 0.234297
+      corr_vs_spy: 0.9075
+      months_of_data: 60.0
+
+    - yahoo_symbol: AMD
+      expected_return: 0.392217
+      ann_volatility: 0.67958
+      corr_vs_spy: 0.5771
+      months_of_data: 60.0
+
+    - yahoo_symbol: PLTR
+      expected_return: 0.423935
+      ann_volatility: 0.741298
+      corr_vs_spy: 0.3368
+      months_of_data: 60.0
+
+    - yahoo_symbol: BA
+      expected_return: -0.008643
+      ann_volatility: 0.356493
+      corr_vs_spy: 0.5397
+      months_of_data: 60.0
+
+    - yahoo_symbol: ORCL
+      expected_return: 0.123026
+      ann_volatility: 0.455858
+      corr_vs_spy: 0.5886
+      months_of_data: 60.0
+
+    - yahoo_symbol: SBUX
+      expected_return: -0.010934
+      ann_volatility: 0.294175
+      corr_vs_spy: 0.5113
+      months_of_data: 60.0
+
+    - yahoo_symbol: PM
+      expected_return: 0.174801
+      ann_volatility: 0.245718
+      corr_vs_spy: 0.2816
+      months_of_data: 60.0
+
+    - yahoo_symbol: JNJ
+      expected_return: 0.110784
+      ann_volatility: 0.180043
+      corr_vs_spy: 0.1843
+      months_of_data: 60.0
+
+    - yahoo_symbol: MRK
+      expected_return: 0.140304
+      ann_volatility: 0.241701
+      corr_vs_spy: 0.1219
+      months_of_data: 60.0
+
+    - yahoo_symbol: AXP
+      expected_return: 0.164385
+      ann_volatility: 0.262235
+      corr_vs_spy: 0.6376
+      months_of_data: 60.0
+
+    - yahoo_symbol: STLG
+      expected_return: 0.148272
+      ann_volatility: 0.195669
+      corr_vs_spy: 0.9476
+      months_of_data: 55.0
+
+    - yahoo_symbol: NEE
+      expected_return: 0.048766
+      ann_volatility: 0.258399
+      corr_vs_spy: 0.3937
+      months_of_data: 60.0
+
+    - yahoo_symbol: NFLX
+      expected_return: 0.071611
+      ann_volatility: 0.448287
+      corr_vs_spy: 0.5359
+      months_of_data: 60.0
+
+    - yahoo_symbol: CVX
+      expected_return: 0.148355
+      ann_volatility: 0.279327
+      corr_vs_spy: 0.2765
+      months_of_data: 60.0
+
+    - yahoo_symbol: LIN
+      expected_return: 0.13041
+      ann_volatility: 0.195673
+      corr_vs_spy: 0.5829
+      months_of_data: 60.0
+
+    - yahoo_symbol: VRTX
+      expected_return: 0.198844
+      ann_volatility: 0.25246
+      corr_vs_spy: 0.1888
+      months_of_data: 60.0
+
+    - yahoo_symbol: TJX
+      expected_return: 0.186908
+      ann_volatility: 0.197336
+      corr_vs_spy: 0.49
+      months_of_data: 60.0
+
+    - yahoo_symbol: LLY
+      expected_return: 0.386228
+      ann_volatility: 0.319287
+      corr_vs_spy: 0.242
+      months_of_data: 60.0
+
+    - yahoo_symbol: HON
+      expected_return: 0.014977
+      ann_volatility: 0.227847
+      corr_vs_spy: 0.5894
+      months_of_data: 60.0
+
+    - yahoo_symbol: MNST
+      expected_return: 0.156508
+      ann_volatility: 0.231879
+      corr_vs_spy: 0.3524
+      months_of_data: 60.0
+
+    - yahoo_symbol: MSI
+      expected_return: 0.14785
+      ann_volatility: 0.246419
+      corr_vs_spy: 0.5583
+      months_of_data: 60.0
+
+    - yahoo_symbol: TT
+      expected_return: 0.206809
+      ann_volatility: 0.284378
+      corr_vs_spy: 0.665
+      months_of_data: 60.0
+
+    - yahoo_symbol: SHOP
+      expected_return: -0.04033
+      ann_volatility: 0.586875
+      corr_vs_spy: 0.694
+      months_of_data: 60.0
+
+    - yahoo_symbol: ETN
+      expected_return: 0.233342
+      ann_volatility: 0.28208
+      corr_vs_spy: 0.6566
+      months_of_data: 60.0
+
+    - yahoo_symbol: PLD
+      expected_return: 0.04271
+      ann_volatility: 0.302959
+      corr_vs_spy: 0.7076
+      months_of_data: 60.0
+
+    - yahoo_symbol: COST
+      expected_return: 0.178563
+      ann_volatility: 0.231959
+      corr_vs_spy: 0.5955
+      months_of_data: 60.0
+
+    - yahoo_symbol: MA
+      expected_return: 0.069961
+      ann_volatility: 0.205661
+      corr_vs_spy: 0.5643
+      months_of_data: 60.0
+
+    - yahoo_symbol: UNP
+      expected_return: 0.071252
+      ann_volatility: 0.239021
+      corr_vs_spy: 0.6344
+      months_of_data: 60.0
+
+    - yahoo_symbol: FTNT
+      expected_return: 0.236263
+      ann_volatility: 0.448903
+      corr_vs_spy: 0.3731
+      months_of_data: 60.0
+
+    - yahoo_symbol: WEC
+      expected_return: 0.078532
+      ann_volatility: 0.178787
+      corr_vs_spy: 0.3904
+      months_of_data: 60.0
+
+    - yahoo_symbol: MCD
+      expected_return: 0.04626
+      ann_volatility: 0.173337
+      corr_vs_spy: 0.3855
+      months_of_data: 60.0
+
+    - yahoo_symbol: DTCR
+      expected_return: 0.129944
+      ann_volatility: 0.24344
+      corr_vs_spy: 0.7722
+      months_of_data: 60.0
+
+    - yahoo_symbol: CSCO
+      expected_return: 0.192123
+      ann_volatility: 0.265204
+      corr_vs_spy: 0.5999
+      months_of_data: 60.0
+
+    - yahoo_symbol: ELV
+      expected_return: 0.021086
+      ann_volatility: 0.294016
+      corr_vs_spy: 0.374
+      months_of_data: 60.0
+
+    - yahoo_symbol: DIS
+      expected_return: -0.105651
+      ann_volatility: 0.330003
+      corr_vs_spy: 0.6746
+      months_of_data: 60.0
+
+    - yahoo_symbol: TTWO
+      expected_return: 0.077914
+      ann_volatility: 0.289119
+      corr_vs_spy: 0.5245
+      months_of_data: 60.0
+
+    - yahoo_symbol: GEV
+      expected_return: 1.444615
+      ann_volatility: 0.422407
+      corr_vs_spy: 0.3305

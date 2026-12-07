@@ -1,0 +1,475 @@
+import type {
+  TaxRules,
+  ScenarioInputs,
+  TaxResult,
+  BracketBreakdown,
+  DeductionBreakdown,
+  FilingStatus,
+  Bracket,
+} from './types/taxRules';
+import { taxableSSPortion } from '../sim/socialSecurity';
+
+/** Unreimbursed medical expenses are deductible above this share of AGI (IRC §213). */
+const MEDICAL_AGI_FLOOR = 0.075;
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function applyBrackets(income: number, brackets: Bracket[]): { total: number; breakdown: BracketBreakdown[] } {
+  const sorted = [...brackets].sort((a, b) => a.floor - b.floor);
+  let remaining = Math.max(0, income);
+  let total = 0;
+  const breakdown: BracketBreakdown[] = [];
+
+  for (const b of sorted) {
+    if (remaining <= 0) break;
+    const top = b.ceiling ?? Infinity;
+    const taxable = Math.min(remaining, top - b.floor);
+    if (taxable <= 0) continue;
+    const taxInBracket = taxable * b.rate;
+    total += taxInBracket;
+    breakdown.push({
+      bracket: b.ceiling != null
+        ? `$${b.floor.toLocaleString()} – $${b.ceiling.toLocaleString()}`
+        : `$${b.floor.toLocaleString()}+`,
+      rate: b.rate,
+      income: taxable,
+      tax: taxInBracket,
+    });
+    remaining -= taxable;
+  }
+
+  return { total, breakdown };
+}
+
+function marginalRate(income: number, brackets: Bracket[]): number {
+  const sorted = [...brackets].sort((a, b) => a.floor - b.floor);
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    if (income > sorted[i].floor) return sorted[i].rate;
+  }
+  return sorted[0]?.rate ?? 0;
+}
+
+function getFilingStatus(scenario: ScenarioInputs): FilingStatus {
+  const fs = scenario['filing_status'] as string;
+  return (fs as FilingStatus) ?? 'single';
+}
+
+// ─── Main Interpreter ─────────────────────────────────────────────────────────
+
+/**
+ * Compute federal + state tax for one year.
+ *
+ * Inputs are a flat lever record (see `levers` in the tax-rules YAML plus the
+ * extension levers documented below). Planning-grade, not return-grade.
+ *
+ * Extension levers (all optional, default 0/false):
+ *  - `retirement_income`: pensions, annuities, IRA/401k distributions and Roth
+ *    conversions. Ordinary income, and eligible for state retirement exclusions.
+ *  - `social_security_benefits`: gross SS; the taxable portion is computed here.
+ *  - `taxable_social_security`: an already-computed taxable SS amount (used by
+ *    the multi-year simulator, which solves SS taxation itself).
+ *  - `tax_exempt_interest`: municipal bond interest (MAGI / SS only).
+ *  - `pretax_401k`, `hsa_contribution`, `self_employed_health_insurance`:
+ *    above-the-line adjustments.
+ *  - `medical_expenses`: unreimbursed medical + private premiums, itemized
+ *    above 7.5% of AGI.
+ *  - `spouse_age`: used for senior bonus and state retirement exclusions.
+ *
+ * @param rules Tax rules for one tax year.
+ * @param scenario Flat lever record.
+ * @returns Full tax breakdown.
+ */
+export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult {
+  const fs = getFilingStatus(scenario);
+  const num = (k: string): number => Number(scenario[k] ?? 0);
+
+  // ── Gross Income ───────────────────────────────────────────────────────────
+  const wagesIncome        = num('wages_income');
+  const bonus              = num('bonus');
+  const investmentIncome   = num('investment_income');          // interest + non-qual divs
+  const shortTermCapGains  = num('short_term_capital_gains');
+  const businessIncome     = num('business_income');            // net Schedule C
+  const capitalGains       = num('capital_gains');              // LTCG
+  const qualifiedDividends = num('qualified_dividends');        // preferential rate
+  const rentalIncome       = num('rental_income');              // passive, ordinary rate
+  const retirementIncome   = num('retirement_income');          // pension / IRA dist / conversions
+  const taxExemptInterest  = num('tax_exempt_interest');
+  const ssBenefits         = num('social_security_benefits');
+
+  const age = num('age');
+  const spouseAge = num('spouse_age');
+
+  const otherOrdinaryNoSS = wagesIncome + bonus + investmentIncome + shortTermCapGains
+    + businessIncome + rentalIncome + retirementIncome;
+  let taxableSS = num('taxable_social_security');
+  if (ssBenefits > 0) {
+    taxableSS += taxableSSPortion(ssBenefits, otherOrdinaryNoSS + capitalGains + qualifiedDividends, taxExemptInterest, fs);
+  }
+  const ordinaryBase = otherOrdinaryNoSS + taxableSS;
+  const preferentialBase = capitalGains + qualifiedDividends;
+  const grossIncome = ordinaryBase + preferentialBase;
+
+  // ── Above-the-line adjustments ────────────────────────────────────────────
+  const seTax = businessIncome > 0 ? Math.round(businessIncome * 0.9235 * 0.153) : 0;
+  const k401 = num('pretax_401k');
+  const hsa = num('hsa_contribution');
+  const sehi = Math.min(num('self_employed_health_insurance'), Math.max(0, businessIncome));
+  const halfSE = seTax / 2;
+  const preIraAdjustments = k401 + hsa + sehi + halfSE;
+  const magiBeforeIra = grossIncome - preIraAdjustments;
+
+  // ── IRA deduction (phase-out if covered by a workplace plan) ───────────────
+  const hasWorkplacePlan = Boolean(scenario['has_workplace_plan'] ?? false);
+  const iraContrib = num('ira_contribution');
+  const iraRules = rules.federal.ira;
+  const iraLimit = age >= 50 ? iraRules.limit_50_plus : iraRules.limit;
+  let iraDeduction = Math.min(iraContrib, iraLimit);
+  if (hasWorkplacePlan && iraRules.phase_out[fs]) {
+    const po = iraRules.phase_out[fs]!;
+    if (magiBeforeIra >= po.ceiling) {
+      iraDeduction = 0;
+    } else if (magiBeforeIra > po.floor) {
+      const reduceFraction = Math.min(1, (magiBeforeIra - po.floor) / (po.ceiling - po.floor));
+      iraDeduction = Math.round(iraDeduction * (1 - reduceFraction) / 10) * 10;
+    }
+  }
+  const aboveLine = preIraAdjustments + iraDeduction;
+  const agi = Math.max(0, grossIncome - aboveLine);
+  const magi = agi + taxExemptInterest;
+
+  // ── Standard Deduction + Senior Bonus ────────────────────────────────────
+  const isOver65 = age >= 65;
+  const spouseOver65 = spouseAge >= 65;
+  let standardDeduction = rules.federal.standard_deduction[fs] ?? 0;
+  if ((isOver65 || spouseOver65) && rules.federal.senior_bonus[fs]) {
+    const sb = rules.federal.senior_bonus[fs]!;
+    let eligible = isOver65 ? 1 : 0;
+    if (fs === 'married_filing_jointly' && spouseOver65) eligible += 1;
+    eligible = Math.min(eligible, fs === 'married_filing_jointly' ? 2 : 1);
+    let bonusAmt = sb.amount * eligible;
+    if (magi > sb.phase_out_threshold) {
+      bonusAmt = Math.max(0, bonusAmt - (magi - sb.phase_out_threshold) * sb.phase_out_rate);
+    }
+    standardDeduction += bonusAmt;
+  }
+
+  // ── Itemized Deductions ───────────────────────────────────────────────────
+  const stateLocalTax = num('state_local_tax');
+  const mortgageInterest = num('mortgage_interest');
+  const charitableContribs = num('charitable_contributions');
+  const medicalExpenses = num('medical_expenses');
+
+  const saltRules = rules.federal.itemized_deductions.salt;
+  const saltCap = saltRules.cap[fs] ?? Infinity;
+  let saltAmount = Math.min(stateLocalTax, saltCap);
+  if (saltRules.phase_out[fs]) {
+    const po = saltRules.phase_out[fs]!;
+    if (magi > po.threshold) {
+      saltAmount = Math.max(0, saltAmount - (magi - po.threshold) * po.rate);
+    }
+  }
+  const miCap = rules.federal.itemized_deductions.mortgage_interest.cap;
+  const miAmount = miCap != null ? Math.min(mortgageInterest, miCap) : mortgageInterest;
+  const charityCap = rules.federal.itemized_deductions.charity.cap_pct_agi;
+  const charityAmount = charityCap != null ? Math.min(charitableContribs, agi * charityCap) : charitableContribs;
+  const medicalAmount = Math.max(0, medicalExpenses - MEDICAL_AGI_FLOOR * agi);
+
+  const belowLineItemized = saltAmount + miAmount + charityAmount + medicalAmount;
+  const useItemized = belowLineItemized > standardDeduction;
+  const belowLineDeduction = useItemized ? belowLineItemized : standardDeduction;
+  const deductionAmount = aboveLine + belowLineDeduction;
+  const deductionType: 'standard' | 'itemized' = useItemized ? 'itemized' : 'standard';
+
+  const deductionBreakdown: DeductionBreakdown = {
+    salt: stateLocalTax,
+    salt_cap_applied: saltAmount,
+    mortgage_interest: miAmount,
+    charity: charityAmount,
+    medical: medicalAmount,
+    ira: iraDeduction,
+    above_the_line: aboveLine,
+    total_itemized: belowLineItemized,
+  };
+
+  // ── Taxable Income ────────────────────────────────────────────────────────
+  // Deductions absorb ordinary income first; any excess shelters preferential
+  // income (IRC §1(h)), which matters in low-ordinary-income early-retirement years.
+  const ordinaryAfter = ordinaryBase - deductionAmount;
+  const ordinaryIncome = Math.max(0, ordinaryAfter);
+  const preferentialIncome = Math.max(0, preferentialBase + Math.min(0, ordinaryAfter));
+  const taxableIncome = ordinaryIncome + preferentialIncome;
+
+  // ── Federal Ordinary Income Tax ───────────────────────────────────────────
+  const fedBrackets = rules.federal.brackets[fs] ?? [];
+  const { total: federalTax, breakdown: federalBracketBreakdown } = applyBrackets(ordinaryIncome, fedBrackets);
+
+  // ── Capital Gains Tax (stacks on top of ordinary income) ──────────────────
+  const cgBrackets = rules.federal.capital_gains[fs] ?? [];
+  let capitalGainsTax = 0;
+  const capitalGainsBracketBreakdown: BracketBreakdown[] = [];
+  if (preferentialIncome > 0 && cgBrackets.length > 0) {
+    const sorted = [...cgBrackets].sort((a, b) => a.floor - b.floor);
+    let cgRemaining = preferentialIncome;
+    let cgBase = ordinaryIncome;
+    for (const b of sorted) {
+      if (cgRemaining <= 0) break;
+      const top = b.ceiling ?? Infinity;
+      if (cgBase >= top) continue;
+      const available = top - Math.max(cgBase, b.floor);
+      const taxable = Math.min(cgRemaining, available);
+      if (taxable <= 0) continue;
+      const tax = taxable * b.rate;
+      capitalGainsTax += tax;
+      capitalGainsBracketBreakdown.push({
+        bracket: b.ceiling != null
+          ? `$${b.floor.toLocaleString()} – $${b.ceiling.toLocaleString()}`
+          : `$${b.floor.toLocaleString()}+`,
+        rate: b.rate,
+        income: taxable,
+        tax,
+      });
+      cgBase = Math.max(cgBase, b.floor) + taxable;
+      cgRemaining -= taxable;
+    }
+  }
+
+  // ── Credits ────────────────────────────────────────────────────────────────
+  const credits: Record<string, number> = {};
+  const numChildren = num('num_children');
+  if (numChildren > 0) {
+    const ctc = rules.federal.credits.child_tax_credit;
+    let ctcAmount = numChildren * ctc.amount_per_child;
+    if (ctc.phase_out[fs]) {
+      const po = ctc.phase_out[fs]!;
+      if (magi > po.threshold) {
+        const reduction = Math.floor((magi - po.threshold) / 1000) * po.rate_per_1000 * numChildren;
+        ctcAmount = Math.max(0, ctcAmount - reduction);
+      }
+    }
+    credits['child_tax_credit'] = Math.min(ctcAmount, federalTax + capitalGainsTax);
+  }
+  const totalCredits = Object.values(credits).reduce((a, b) => a + b, 0);
+  const netFederalTax = Math.max(0, federalTax + capitalGainsTax - totalCredits);
+
+  // ── Surtaxes ───────────────────────────────────────────────────────────────
+  const surtaxes: Record<string, number> = {};
+  const niitRules = rules.federal.surtaxes.niit;
+  const niitThreshold = niitRules.threshold[fs] ?? Infinity;
+  const netInvestmentIncome = investmentIncome + shortTermCapGains + capitalGains + qualifiedDividends + rentalIncome;
+  if (magi > niitThreshold && netInvestmentIncome > 0) {
+    surtaxes['niit'] = Math.min(netInvestmentIncome, magi - niitThreshold) * niitRules.rate;
+  }
+
+  // ── AMT Warning ────────────────────────────────────────────────────────────
+  const warnings: string[] = [];
+  const amtTriggers = rules.federal.warnings.amt.trigger_if_any_present;
+  if (amtTriggers.some(id => scenario[id] === true || Number(scenario[id]) > 0)) {
+    warnings.push('AMT may apply — consult a tax professional.');
+  }
+
+  // ── State Tax ──────────────────────────────────────────────────────────────
+  const stateCode = (scenario['state'] as string) ?? 'none';
+  let stateTax = 0;
+  let subJurisdictionTax = 0;
+  let stateBase = taxableIncome;
+
+  if (stateCode !== 'none' && rules.states[stateCode]) {
+    const stateRules = rules.states[stateCode];
+
+    // Most income-tax states exempt Social Security; many exclude retirement income.
+    if (stateRules.social_security_exempt !== false) stateBase -= taxableSS;
+    const rx = stateRules.retirement_exclusion;
+    if (rx && retirementIncome > 0) {
+      if (rx.full) {
+        stateBase -= retirementIncome;
+      } else if (rx.tiers?.length) {
+        const perPerson = (a: number): number => {
+          let amt = 0;
+          for (const t of rx.tiers!) if (a >= t.min_age) amt = Math.max(amt, t.amount_per_person);
+          return amt;
+        };
+        let cap = perPerson(age);
+        if (fs === 'married_filing_jointly' && spouseAge > 0) cap += perPerson(spouseAge);
+        if (rx.income_cap == null || agi <= rx.income_cap) {
+          stateBase -= Math.min(retirementIncome, cap);
+        }
+      }
+    }
+    stateBase = Math.max(0, stateBase);
+
+    if (stateRules.flat_rate != null) {
+      stateTax = stateBase * stateRules.flat_rate;
+    } else if (stateRules.brackets) {
+      const sb = stateRules.brackets[fs] ?? stateRules.brackets['single'] ?? [];
+      stateTax = applyBrackets(stateBase, sb).total;
+    }
+
+    if (stateRules.sub_jurisdictions) {
+      const selectedSub = (scenario['sub_jurisdiction'] as string) ?? 'none';
+      for (const [key, subJuris] of Object.entries(stateRules.sub_jurisdictions)) {
+        if (selectedSub === key) {
+          const subBrackets = subJuris.brackets[fs] ?? subJuris.brackets['single'] ?? [];
+          subJurisdictionTax += applyBrackets(stateBase, subBrackets).total;
+        }
+      }
+    }
+  }
+
+  // ── Totals ─────────────────────────────────────────────────────────────────
+  const totalSurtaxes = Object.values(surtaxes).reduce((a, b) => a + b, 0);
+  const totalTax = netFederalTax + totalSurtaxes + stateTax + subJurisdictionTax;
+  const effectiveFederalRate = grossIncome > 0 ? netFederalTax / grossIncome : 0;
+  const effectiveTotalRate = grossIncome > 0 ? totalTax / grossIncome : 0;
+  const mr = fedBrackets.length > 0 ? marginalRate(ordinaryIncome, fedBrackets) : 0;
+
+  // ── Withholding ───────────────────────────────────────────────────────────
+  const federalWithheld = num('federal_withheld');
+  const stateWithheld = num('state_withheld');
+  const federalOwed = netFederalTax + (surtaxes['niit'] ?? 0) - federalWithheld;
+  const stateOwed = stateTax + subJurisdictionTax - stateWithheld;
+
+  return {
+    grossIncome,
+    agi,
+    magi,
+    taxableIncome,
+    taxableSocialSecurity: taxableSS,
+    stateTaxableIncome: stateBase,
+    deductionType,
+    deductionAmount,
+    standardDeduction,
+    deductionBreakdown,
+    federalTax: netFederalTax,
+    federalBracketBreakdown,
+    capitalGainsTax,
+    capitalGainsBracketBreakdown,
+    credits,
+    surtaxes,
+    warnings,
+    stateTax,
+    subJurisdictionTax,
+    totalTax,
+    effectiveFederalRate,
+    effectiveTotalRate,
+    marginalRate: mr,
+    seTax,
+    federalWithheld,
+    stateWithheld,
+    federalOwed,
+    stateOwed,
+  };
+}
+
+
+// ─── Optimization Suggestions ─────────────────────────────────────────────────
+
+export interface Suggestion {
+  action: string;   // short label, e.g. "Max Your IRA"
+  text: string;     // one-sentence explanation
+  saving: number;   // estimated dollar saving — 0 = informational
+}
+
+export function generateSuggestions(rules: TaxRules, scenario: ScenarioInputs, result: TaxResult): Suggestion[] {
+  const suggestions: Suggestion[] = [];
+  const fs = getFilingStatus(scenario);
+  const bd = result.deductionBreakdown;
+  const stdDed = result.standardDeduction;
+
+  // ── IRA headroom ─────────────────────────────────────────────────────────
+  const age = Number(scenario['age'] ?? 0);
+  const iraRules = rules.federal.ira;
+  const iraLimit = age >= 50 ? iraRules.limit_50_plus : iraRules.limit;
+  const iraContrib = Number(scenario['ira_contribution'] ?? 0);
+  const iraHeadroom = iraLimit - iraContrib;
+  if (iraHeadroom > 0 && result.marginalRate > 0) {
+    const saving = Math.round(iraHeadroom * result.marginalRate);
+    suggestions.push({
+      action: 'Max Your IRA',
+      saving,
+      text: `Add $${iraHeadroom.toLocaleString()} more to your traditional IRA to save ~$${saving.toLocaleString()} at your ${(result.marginalRate * 100).toFixed(0)}% rate.`,
+    });
+  }
+
+  // ── Bracket drop — if top bracket income is small, it's worth shifting ───
+  const topBracket = result.federalBracketBreakdown[result.federalBracketBreakdown.length - 1];
+  const prevBracket = result.federalBracketBreakdown[result.federalBracketBreakdown.length - 2];
+  if (topBracket && prevBracket && topBracket.income > 0 && topBracket.income <= 25000) {
+    const rateDiff = topBracket.rate - prevBracket.rate;
+    const saving = Math.round(topBracket.income * rateDiff);
+    suggestions.push({
+      action: 'Drop a Tax Bracket',
+      saving,
+      text: `Only $${topBracket.income.toLocaleString()} sits in your top ${(topBracket.rate * 100).toFixed(0)}% bracket. Shift it via pre-tax contributions to save ~$${saving.toLocaleString()} — the ${(rateDiff * 100).toFixed(0)}pt rate difference makes this worthwhile.`,
+    });
+  }
+
+  // ── Itemization tipping point ─────────────────────────────────────────────
+  const itemized = bd.total_itemized ?? 0;
+  if (result.deductionType === 'standard') {
+    const gap = stdDed - itemized;
+    if (gap > 0 && gap < stdDed * 0.5 && itemized > 0) {
+      const saving = Math.round(gap * result.marginalRate);
+      suggestions.push({
+        action: 'Tip Into Itemizing',
+        saving,
+        text: `You're $${Math.round(gap).toLocaleString()} short of beating your $${stdDed.toLocaleString()} standard deduction. Bundle charitable gifts or prepay deductibles to unlock ~$${saving.toLocaleString()} in savings.`,
+      });
+    }
+  } else {
+    const extra = itemized - stdDed;
+    const saving = Math.round(extra * result.marginalRate);
+    if (saving > 0) {
+      suggestions.push({
+        action: 'Itemizing Wins',
+        saving,
+        text: `Your itemized deductions beat the standard deduction by $${extra.toLocaleString()}, saving $${saving.toLocaleString()} in federal tax. Look for more deductible expenses to widen the gap.`,
+      });
+    }
+  }
+
+  // ── Capital gains tier — stay in current rate or manage headroom ──────────
+  const cgBrackets = [...(rules.federal.capital_gains[fs] ?? [])].sort((a, b) => a.floor - b.floor);
+  const currentCgRate = result.capitalGainsBracketBreakdown[result.capitalGainsBracketBreakdown.length - 1]?.rate ?? 0;
+  for (const b of cgBrackets) {
+    if (b.rate > currentCgRate && b.floor > result.magi) {
+      const headroom = b.floor - result.magi;
+      if (headroom <= 40000) {
+        const saving = Math.round(Math.min(headroom, Number(scenario['capital_gains'] ?? 0) + Number(scenario['qualified_dividends'] ?? 0)) * (b.rate - currentCgRate));
+        suggestions.push({
+          action: 'CG Rate Headroom',
+          saving,
+          text: `$${Math.round(headroom).toLocaleString()} before the ${(b.rate * 100).toFixed(0)}% capital gains rate kicks in. Harvest losses or defer income to stay in the ${(currentCgRate * 100).toFixed(0)}% tier.`,
+        });
+      }
+      break;
+    }
+  }
+
+  // ── NIIT — already paying it or dangerously close ─────────────────────────
+  const niitRules = rules.federal.surtaxes.niit;
+  const niitThreshold = niitRules.threshold[fs] ?? Infinity;
+  const niitPaid = result.surtaxes['niit'] ?? 0;
+  if (niitPaid > 0) {
+    suggestions.push({
+      action: 'Reduce NIIT',
+      saving: Math.round(niitPaid),
+      text: `You owe $${Math.round(niitPaid).toLocaleString()} in NIIT. Tax-exempt bonds, deferring investment income, or increasing deductions to bring MAGI under $${niitThreshold.toLocaleString()} can eliminate it.`,
+    });
+  } else if (isFinite(niitThreshold)) {
+    const headroom = niitThreshold - result.magi;
+    if (headroom > 0 && headroom < 25000) {
+      const investIncome = Number(scenario['investment_income'] ?? 0) + Number(scenario['capital_gains'] ?? 0)
+                         + Number(scenario['qualified_dividends'] ?? 0) + Number(scenario['rental_income'] ?? 0);
+      const saving = Math.round(Math.min(investIncome, headroom) * niitRules.rate);
+      suggestions.push({
+        action: 'Watch NIIT Threshold',
+        saving,
+        text: `MAGI is $${Math.round(headroom).toLocaleString()} from triggering NIIT. A modest income shift or extra deduction keeps you clear and saves up to $${saving.toLocaleString()}.`,
+      });
+    }
+  }
+
+  // Sort by estimated dollar saving — highest ROI first
+  suggestions.sort((a, b) => b.saving - a.saving);
+  return suggestions;
+}
