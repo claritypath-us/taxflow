@@ -39,7 +39,13 @@ export interface IncomeSection {
   interest: number;
   qualifiedDividends: number;
   shortTermGains: number;
+  /** Realized short-term losses as a positive number (include prior-year carryforward). */
+  shortTermLosses: number;
   longTermGains: number;
+  /** Realized long-term losses as a positive number (include prior-year carryforward). */
+  longTermLosses: number;
+  /** Social Security benefits received this year (gross). */
+  socialSecurityReceived: number;
   /** Net rental / royalty / passive income. */
   rental: number;
   /** Municipal-bond (tax-exempt) interest. */
@@ -184,8 +190,8 @@ export function blankProfile(name = 'New profile'): TaxProfile {
       subJurisdiction: 'none', retirementState: 'none', dependents: 0, retired: false, retireAge: 65,
     },
     income: {
-      wages: 0, bonus: 0, selfEmployment: 0, interest: 0, qualifiedDividends: 0, shortTermGains: 0,
-      longTermGains: 0, rental: 0, taxExemptInterest: 0, pension: 0, retirementDistributions: 0,
+      wages: 0, bonus: 0, selfEmployment: 0, interest: 0, qualifiedDividends: 0, shortTermGains: 0, shortTermLosses: 0,
+      longTermGains: 0, longTermLosses: 0, socialSecurityReceived: 0, rental: 0, taxExemptInterest: 0, pension: 0, retirementDistributions: 0,
       rothConversionsThisYear: 0, isoExercised: false, amtPreferenceItems: false,
     },
     benefits: {

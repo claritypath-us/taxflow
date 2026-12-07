@@ -1,7 +1,7 @@
 <script lang="ts">
   import { activeProfile } from '../../stores/profiles';
   import { rulesStore } from '../../stores/rules';
-  import { analyzeYear, buildInsights, compareStates, trueMarginalRate, whatIf, type WhatIf } from '../../analysis/taxYear';
+  import { analyzeYear, buildInsights, magiBreakdown, compareStates, trueMarginalRate, whatIf, type WhatIf } from '../../analysis/taxYear';
   import { primaryAge } from '../../profile/adapters';
   import Waterfall from '../tax/Waterfall.svelte';
   import TaxStack from '../tax/TaxStack.svelte';
@@ -14,6 +14,7 @@
   const analysis = $derived($rulesStore ? analyzeYear($activeProfile, $rulesStore) : null);
   const insights = $derived($rulesStore ? buildInsights($activeProfile, $rulesStore) : []);
   const states = $derived($rulesStore ? compareStates($activeProfile, $rulesStore) : []);
+  const magiLines = $derived(analysis ? magiBreakdown(analysis) : []);
   const trueMr = $derived($rulesStore ? trueMarginalRate($activeProfile, $rulesStore) : 0);
 
   let move = $state<Required<WhatIf>>({ pretax401k: 0, hsa: 0, ira: 0, charity: 0, longTermGains: 0, conversion: 0 });
@@ -72,6 +73,24 @@
         {/if}
       </div>
     {/if}
+
+    <details class="card" open={Boolean(analysis.aca)}>
+      <summary class="h-section cursor-pointer flex items-center justify-between">MAGI build-up <span class="text-sm font-normal text-slate-500">{usd(r.magi)}</span></summary>
+      <p class="text-sm text-slate-600 mt-2">MAGI for ACA and Medicare = AGI + tax-exempt interest + untaxed Social Security. Compare each bucket with your own worksheet.</p>
+      <table class="w-full text-sm mt-3">
+        <tbody>
+          {#each magiLines as ln (ln.label)}
+            <tr class="border-b border-slate-100 {ln.kind === 'total' ? 'font-semibold bg-slate-50' : ''}">
+              <td class="py-2 pr-3">{ln.label}</td>
+              <td class="py-2 text-right tabular-nums {ln.amount < 0 ? 'text-teal-800' : ''}">{usd(ln.amount)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+      {#if r.capitalLossCarryforward > 0}
+        <p class="text-sm mt-3 rounded-lg bg-slate-50 p-3">Capital loss carryforward to next year: <strong>{usd(r.capitalLossCarryforward)}</strong>. Use it next year against gains, or to offset a Roth conversion's gain harvesting.</p>
+      {/if}
+    </details>
 
     <div class="card">
       <h2 class="h-section">Opportunities</h2>

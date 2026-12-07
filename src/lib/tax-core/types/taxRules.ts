@@ -186,6 +186,14 @@ export interface TaxResult {
   grossIncome: number;
   agi: number;
   magi: number;
+  /** Net capital gain (+) or loss (−) after ST/LT netting, before the $3,000 limit. */
+  netCapitalGain: number;
+  /** Net capital loss actually deducted against ordinary income (max $3,000). */
+  capitalLossDeduction: number;
+  /** Net capital loss carried to next year. */
+  capitalLossCarryforward: number;
+  /** Social Security received but not taxable; still counts in ACA/IRMAA MAGI. */
+  untaxedSocialSecurity: number;
   taxableIncome: number;
   taxableSocialSecurity: number;
   stateTaxableIncome: number;

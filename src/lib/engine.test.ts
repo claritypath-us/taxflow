@@ -8,6 +8,7 @@ import { compare } from './sim/compare';
 import { rmdStartAge, calcRMD } from './sim/rmd';
 import { acaNetPremium } from './sim/aca';
 import { profileFromTemplate } from './profile/fixtures';
+import { analyzeYear, magiBreakdown } from './analysis/taxYear';
 import { profileToScenario, profileToTaxLevers } from './profile/adapters';
 
 const load = (y: number): TaxRules =>
@@ -89,5 +90,46 @@ describe('unified profile → engines', () => {
     const c = compare(profileToScenario(p), rules, { startYear: 2026 });
     expect(c.withStrategy.totalConverted).toBeGreaterThan(0);
     expect(c.withoutStrategy.totalConverted).toBe(0);
+  });
+});
+
+describe('MAGI buckets (ACA worksheet reconciliation)', () => {
+  const base = { filing_status: 'married_filing_jointly', age: 59, state: 'none' };
+
+  it('limits a net capital loss to $3,000 and carries the rest forward', () => {
+    // interest 10,000 + dividends 20,000; ST losses 50,000 vs LT gains 30,000 → net −20,000
+    const r = interpret(rules, {
+      ...base, investment_income: 10000, qualified_dividends: 20000,
+      short_term_losses: 50000, capital_gains: 30000,
+    });
+    expect(r.netCapitalGain).toBe(-20000);
+    expect(r.capitalLossDeduction).toBe(3000);
+    expect(r.capitalLossCarryforward).toBe(17000);
+    expect(r.agi).toBe(27000);
+    expect(r.magi).toBe(27000);
+  });
+
+  it('uses $1,500 for married filing separately', () => {
+    const r = interpret(rules, { ...base, filing_status: 'married_filing_separately', short_term_losses: 10000 });
+    expect(r.capitalLossDeduction).toBe(1500);
+    expect(r.capitalLossCarryforward).toBe(8500);
+  });
+
+  it('adds tax-exempt interest and untaxed Social Security to MAGI', () => {
+    const r = interpret(rules, { ...base, investment_income: 10000, tax_exempt_interest: 5000, social_security_benefits: 20000 });
+    expect(r.magi).toBeCloseTo(r.agi + 5000 + r.untaxedSocialSecurity, 6);
+    expect(r.untaxedSocialSecurity).toBeGreaterThan(0);
+  });
+
+  it('breakdown lines reconcile to MAGI', () => {
+    const p = profileFromTemplate('retired-hnw');
+    p.income = { ...p.income, shortTermLosses: 40000, longTermGains: 10000, socialSecurityReceived: 12000, taxExemptInterest: 4000 };
+    const a = analyzeYear(p, rules);
+    const lines = magiBreakdown(a);
+    const agiLine = lines.find(l => l.label.startsWith('Adjusted'))!;
+    const sumToAgi = lines.slice(0, lines.indexOf(agiLine)).reduce((s, l) => s + l.amount, 0);
+    expect(sumToAgi).toBeCloseTo(agiLine.amount, 4);
+    const magiLine = lines.at(-1)!;
+    expect(lines.slice(lines.indexOf(agiLine) + 1, -1).reduce((s, l) => s + l.amount, agiLine.amount)).toBeCloseTo(magiLine.amount, 4);
   });
 });

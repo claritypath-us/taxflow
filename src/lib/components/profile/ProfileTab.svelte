@@ -97,10 +97,13 @@
       <Num label="Self-employment / business net" bind:value={$activeProfile.income.selfEmployment} />
       <Num label="Interest & non-qualified dividends" bind:value={$activeProfile.income.interest} />
       <Num label="Qualified dividends" bind:value={$activeProfile.income.qualifiedDividends} />
-      <Num label="Short-term capital gains" bind:value={$activeProfile.income.shortTermGains} />
-      <Num label="Long-term capital gains" bind:value={$activeProfile.income.longTermGains} />
+      <Num label="Realized short-term gains" bind:value={$activeProfile.income.shortTermGains} />
+      <Num label="Realized short-term losses" bind:value={$activeProfile.income.shortTermLosses} help="Enter as a positive number. Include any prior-year short-term carryforward." />
+      <Num label="Realized long-term gains" bind:value={$activeProfile.income.longTermGains} />
+      <Num label="Realized long-term losses" bind:value={$activeProfile.income.longTermLosses} help="Enter as a positive number. Include any prior-year long-term carryforward." />
       <Num label="Net rental / royalty income" bind:value={$activeProfile.income.rental} />
       <Num label="Tax-exempt (muni) interest" bind:value={$activeProfile.income.taxExemptInterest} help="Not taxed, but counts toward MAGI, Social Security and ACA." />
+      <Num label="Social Security received (gross)" bind:value={$activeProfile.income.socialSecurityReceived} help="Taxable part is computed; the untaxed part still counts toward ACA / IRMAA MAGI." />
       <Num label="Pension / annuity received" bind:value={$activeProfile.income.pension} />
       <Num label="IRA / 401(k) distributions" bind:value={$activeProfile.income.retirementDistributions} help="Taxable amount, excluding Roth conversions." />
       <Num label="Roth conversions this year" bind:value={$activeProfile.income.rothConversionsThisYear} />

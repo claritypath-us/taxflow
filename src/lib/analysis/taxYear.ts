@@ -92,6 +92,43 @@ export function whatIf(p: TaxProfile, rules: TaxRules, w: WhatIf): WhatIfResult 
   };
 }
 
+/** One line of the MAGI build-up table. */
+export interface MagiLine {
+  label: string;
+  amount: number;
+  /** 'sub' lines are components; 'total' lines are running totals. */
+  kind: 'add' | 'sub' | 'total';
+}
+
+/**
+ * Itemize how AGI and ACA/IRMAA MAGI are reached, so a user can reconcile
+ * the app against their own worksheet bucket by bucket.
+ * @param a Year analysis.
+ * @returns Ordered lines ending in MAGI.
+ */
+export function magiBreakdown(a: YearAnalysis): MagiLine[] {
+  const l = a.levers;
+  const n = (k: string): number => Number(l[k] ?? 0);
+  const r = a.result;
+  const capApplied = r.netCapitalGain >= 0 ? r.netCapitalGain : -r.capitalLossDeduction;
+  const lines: MagiLine[] = [
+    { label: 'Wages, bonus & RSUs', amount: n('wages_income') + n('bonus'), kind: 'add' },
+    { label: 'Self-employment / business', amount: n('business_income'), kind: 'add' },
+    { label: 'Taxable interest & ordinary dividends', amount: n('investment_income'), kind: 'add' },
+    { label: 'Qualified dividends', amount: n('qualified_dividends'), kind: 'add' },
+    { label: r.netCapitalGain < 0 ? 'Net capital loss applied (limit $3,000)' : 'Net capital gain', amount: capApplied, kind: 'add' },
+    { label: 'Rental / passive', amount: n('rental_income'), kind: 'add' },
+    { label: 'Pension, IRA/401k distributions & Roth conversions', amount: n('retirement_income'), kind: 'add' },
+    { label: 'Taxable Social Security', amount: r.taxableSocialSecurity, kind: 'add' },
+    { label: 'Above-the-line adjustments (401k, HSA, IRA, SE health, ½ SE tax)', amount: -(r.deductionBreakdown.above_the_line ?? 0), kind: 'sub' },
+    { label: 'Adjusted gross income (AGI)', amount: r.agi, kind: 'total' },
+    { label: 'Tax-exempt interest', amount: n('tax_exempt_interest'), kind: 'add' },
+    { label: 'Untaxed Social Security', amount: r.untaxedSocialSecurity, kind: 'add' },
+    { label: 'MAGI (ACA & Medicare IRMAA)', amount: r.magi, kind: 'total' },
+  ];
+  return lines;
+}
+
 /** One state's tax on the same income. */
 export interface StateRow {
   code: string;

@@ -87,9 +87,7 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
   const wagesIncome        = num('wages_income');
   const bonus              = num('bonus');
   const investmentIncome   = num('investment_income');          // interest + non-qual divs
-  const shortTermCapGains  = num('short_term_capital_gains');
   const businessIncome     = num('business_income');            // net Schedule C
-  const capitalGains       = num('capital_gains');              // LTCG
   const qualifiedDividends = num('qualified_dividends');        // preferential rate
   const rentalIncome       = num('rental_income');              // passive, ordinary rate
   const retirementIncome   = num('retirement_income');          // pension / IRA dist / conversions
@@ -99,7 +97,28 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
   const age = num('age');
   const spouseAge = num('spouse_age');
 
-  const otherOrdinaryNoSS = wagesIncome + bonus + investmentIncome + shortTermCapGains
+  // ── Capital gains netting (IRC §1211/§1222) ───────────────────────────────
+  // ST and LT are netted within their class, then against each other. A net loss
+  // offsets ordinary income only up to $3,000 ($1,500 MFS); the rest carries forward.
+  let netST = num('short_term_capital_gains') - num('short_term_losses');
+  let netLT = num('capital_gains') - num('long_term_losses');
+  if (netST < 0 && netLT > 0) {
+    const t = netLT + netST;
+    netLT = Math.max(0, t);
+    netST = Math.min(0, t);
+  } else if (netLT < 0 && netST > 0) {
+    const t = netST + netLT;
+    netST = Math.max(0, t);
+    netLT = Math.min(0, t);
+  }
+  const netCapital = netST + netLT;
+  const lossLimit = fs === 'married_filing_separately' ? 1500 : 3000;
+  const capLossDeduction = netCapital < 0 ? Math.min(lossLimit, -netCapital) : 0;
+  const capLossCarryforward = netCapital < 0 ? -netCapital - capLossDeduction : 0;
+  const shortTermCapGains = Math.max(0, netST);   // taxed as ordinary income
+  const capitalGains = Math.max(0, netLT);        // preferential rates
+
+  const otherOrdinaryNoSS = wagesIncome + bonus + investmentIncome + shortTermCapGains - capLossDeduction
     + businessIncome + rentalIncome + retirementIncome;
   let taxableSS = num('taxable_social_security');
   if (ssBenefits > 0) {
@@ -135,7 +154,9 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
   }
   const aboveLine = preIraAdjustments + iraDeduction;
   const agi = Math.max(0, grossIncome - aboveLine);
-  const magi = agi + taxExemptInterest;
+  // ACA/IRMAA MAGI = AGI + tax-exempt interest + untaxed Social Security.
+  const untaxedSS = Math.max(0, ssBenefits - (taxableSS - num('taxable_social_security')));
+  const magi = agi + taxExemptInterest + untaxedSS;
 
   // ── Standard Deduction + Senior Bonus ────────────────────────────────────
   const isOver65 = age >= 65;
@@ -255,7 +276,7 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
   const surtaxes: Record<string, number> = {};
   const niitRules = rules.federal.surtaxes.niit;
   const niitThreshold = niitRules.threshold[fs] ?? Infinity;
-  const netInvestmentIncome = investmentIncome + shortTermCapGains + capitalGains + qualifiedDividends + rentalIncome;
+  const netInvestmentIncome = Math.max(0, investmentIncome + shortTermCapGains + capitalGains + qualifiedDividends + rentalIncome - capLossDeduction);
   if (magi > niitThreshold && netInvestmentIncome > 0) {
     surtaxes['niit'] = Math.min(netInvestmentIncome, magi - niitThreshold) * niitRules.rate;
   }
@@ -332,6 +353,10 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
     grossIncome,
     agi,
     magi,
+    netCapitalGain: netCapital,
+    capitalLossDeduction: capLossDeduction,
+    capitalLossCarryforward: capLossCarryforward,
+    untaxedSocialSecurity: untaxedSS,
     taxableIncome,
     taxableSocialSecurity: taxableSS,
     stateTaxableIncome: stateBase,
