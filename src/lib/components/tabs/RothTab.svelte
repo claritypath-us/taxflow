@@ -1,6 +1,7 @@
 <script lang="ts">
   import { rulesStore } from '../../stores/rules';
-  import { mcResultStore } from '../../stores/mc';
+  import { mcResultStore, mcConfigStore, mcRunKeyStore, mcRunningStore, mcInputKey, runMC } from '../../stores/mc';
+  import { scenarioStore } from '../../stores/scenario';
   import { activeProfile } from '../../stores/profiles';
   import { rmdStartAge } from '../../sim/rmd';
   import StrategyPanel from '../roth/StrategyPanel.svelte';
@@ -18,6 +19,8 @@
   type View = 'plan' | 'details' | 'stress';
   let view = $state<View>('plan');
 
+  /** True when the plan or market assumptions changed after the results on screen were run. */
+  const stale = $derived($mcResultStore != null && $mcRunKeyStore != null && $mcRunKeyStore !== mcInputKey($scenarioStore, $mcConfigStore));
   const strategy = $derived($activeProfile.plans.rothStrategy);
   const money = (n: number): string => `$${Math.round(n).toLocaleString('en-US')}`;
   /** The conversion plan being stress-tested, in words. */
@@ -85,10 +88,18 @@
             <button class="btn-primary mt-2" onclick={() => (view = 'plan')}>Go to the Plan tab</button>
           </div>
         {:else if $mcResultStore}
-          <MCSummaryCards />
+          {#if stale}
+            <div class="card border-amber-300 bg-amber-50 flex flex-wrap items-center gap-3" role="status">
+              <p class="text-sm flex-1 min-w-48"><strong>Your plan or assumptions changed.</strong> The results below are from the earlier version.</p>
+              <button class="btn-primary" onclick={runMC} disabled={$mcRunningStore.running}>{$mcRunningStore.running ? 'Running…' : 'Re-run now'}</button>
+            </div>
+          {/if}
+          <div class={stale ? 'opacity-60' : ''}><MCSummaryCards /></div>
+<div class={stale ? 'space-y-4 opacity-60' : 'space-y-4'}>
           <FanChart title="Total balance — percentile bands" series="totalBalanceByAge" />
           <FanChart title="Tax-free (Roth) — percentile bands" series="taxFreeByAge" />
           <FanChart title="Tax-deferred — percentile bands" series="taxDeferredByAge" />
+          </div>
         {:else}
           <div class="card text-center text-slate-600">
             <p class="font-medium text-slate-800">No stress test yet.</p>

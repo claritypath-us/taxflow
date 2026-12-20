@@ -23,7 +23,7 @@
    - State tax taxed Social Security and offered no retirement-income exclusions (GA, IL, NY, NJ). Fixed.
    - No medical-expense deduction, HSA, 401(k) deferral or self-employed health insurance. Added.
    - Taxable-account interest and dividends were never taxed in the multi-year plan. Added (yield drag).
-   - Pre-Medicare marketplace insurance and the ACA subsidy cliff were absent. Added (premium, credit, cliff-aware conversion).
+   - Pre-Medicare marketplace insurance and the ACA subsidy cliff were absent. Added, then removed again (Dec 2026): real premiums are too personal to estimate and the numbers risked misleading users.
    - NIIT excluded short-term gains. Fixed.
 5. **ef-talaivaa** is a standalone frontier tool; it had no notion of account type or tax drag. The frontier tool was carried into TAXFLOW and later removed to keep the app to tax strategy.
 6. **Not carried over:** Sankey / budget pie views from tax-talaivaa (components are in `components/tax/` but not wired), per-lever slider UI (replaced by the profile + what-if sliders).
@@ -31,9 +31,9 @@
 ## Known limits in TAXFLOW (planning-grade, not filing-grade)
 - State tax starts from federal taxable income less exclusions; state-specific deductions/credits are not modeled. NJ exclusion is approximated.
 - No AMT computation (warning only), QBI deduction, self-employment tax in totals, credits other than child tax credit, or Medicaid.
-- ACA parameters are 2026 estimates (FPL, applicable percentages) indexed forward; enhanced credits are a toggle. Confirm current law.
+- Marketplace/ACA premiums, subsidies and the self-employed health insurance deduction are not modeled.
 - Social Security: whole-year claim ages; earnings test ignores the higher limit in the year of full retirement age and does not withhold spousal top-ups.
-- Death of a spouse is modeled on the Social Security tab only (the Roth tab assumes both live). The survivor claims the survivor benefit at once (or at 60), pension and wages end with the primary earner, lifespans are independent, IRMAA still uses the joint return from two years before, and there are no child or divorced-spouse benefits. The Social Security tab shows only the claim-age grid, at fixed assumptions: heirs pay 22% on pre-tax money, spending falls to 75% after a death, no trust-fund cut, no Roth conversions.
+- Death of a spouse is modeled on the Social Security tab only (the Roth tab assumes both live). The survivor claims the survivor benefit at once (or at 60), pension and wages end with the primary earner, lifespans are independent, IRMAA still uses the joint return from two years before, and there are no child or divorced-spouse benefits. The Social Security tab shows the claim-age grid as a red-to-green heat map, at fixed assumptions: heirs pay 22% on pre-tax money, spending falls to 75% after a death, no trust-fund cut, no Roth conversions.
 - Cash left after spending and taxes is saved to the taxable account; 401(k)/HSA contributions are not credited to their own balances in the multi-year plan.
 - IRMAA uses 2025 CMS tables indexed forward.
 - Estate view is informational (exemption comparison only).

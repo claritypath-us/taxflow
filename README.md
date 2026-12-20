@@ -6,14 +6,28 @@ One private tax profile that drives three optimizers. **Not a tax-filing app.**
 
 | Tab | What it optimizes | Replaces |
 |---|---|---|
-| Tax profile | Household, income, accounts, deductions, health insurance, assumptions. Multiple saved profiles. | the inputs of all three apps |
-| Tax returns | This year's tax: opportunities, what-ifs, state comparison, ACA cliff | `tax-talaivaa` |
-| Social Security | Grid of claim ages for you and a spouse (working or not), and the savings upside of claiming early | — |
-| Roth conversions | Multi-year conversion plan with RMD, IRMAA, ACA, Monte Carlo | `roth-talaivaa` |
+| Tax profile | Household, income, accounts, deductions, health coverage, assumptions. Multiple saved profiles. | the inputs of all three apps |
+| Tax returns | This year's tax: opportunities, what-ifs, state comparison | `tax-talaivaa` |
+| Social Security | Heat-map grid of claim ages for you and a spouse (working or not), red where you lose the most to green for best, and the savings upside of claiming early | — |
+| Roth conversions | Multi-year conversion plan with RMD and IRMAA, plus a stress test against random markets | `roth-talaivaa` |
 
 Built for all taxpayers, with extra coverage for high-net-worth and retired HNW households
-(pre-Medicare private insurance, taxable-account yield drag, NIIT, 0% gain harvesting, QCDs,
+(taxable-account yield drag, NIIT, 0% gain harvesting, QCDs,
 DAF bunching, basis step-up, estate exposure, state retirement-income exclusions).
+
+## Reading the results
+
+- **Social Security grid.** Each box is the expected total you and your heirs are left with, in today's dollars,
+  compared with the best (★) choice. `−$73k` means about $73,000 less. The total is savings plus Social Security
+  collected, after spending and taxes, averaged over how long each person might live. Red loses the most, green is best.
+- **Roth stress test.** Replays the plan through many random markets. The baseline is the same plan with no
+  conversions, run against the same market returns. The results are flagged when the plan or market
+  assumptions change after a run.
+
+## Not modeled
+
+Marketplace (ACA) health premiums and the premium tax credit are deliberately not modeled: real quotes depend on plan,
+ZIP code and age, and an estimate would mislead. The profile keeps only the coverage type (used for HSA tips).
 
 ## Stack
 
@@ -45,7 +59,7 @@ npm run deploy     # build + gh-pages
 ```
 src/lib/
   tax-core/        single-year tax interpreter + rule types (YAML-driven)
-  sim/             multi-year Roth simulator, RMD, IRMAA, ACA, Monte Carlo
+  sim/             multi-year Roth simulator, RMD, IRMAA, Monte Carlo
   profile/         TaxProfile model, adapters, IndexedDB layer
   analysis/        one-year analysis, what-ifs, state compare, insights
   stores/          profiles (autosaved), rules, derived Roth stores
