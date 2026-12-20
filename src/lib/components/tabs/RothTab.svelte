@@ -18,6 +18,19 @@
   type View = 'plan' | 'details' | 'stress';
   let view = $state<View>('plan');
 
+  const strategy = $derived($activeProfile.plans.rothStrategy);
+  const money = (n: number): string => `$${Math.round(n).toLocaleString('en-US')}`;
+  /** The conversion plan being stress-tested, in words. */
+  const strategyText = $derived.by((): string => {
+    const s = strategy;
+    if (s.mode === 'none') return 'No conversions';
+    if (s.mode === 'fill-bracket') {
+      const cap = s.annualCap > 0 ? `, at most ${money(s.annualCap)} a year` : '';
+      return `Fill the ${Math.round(s.targetMarginalRate * 100)}% tax bracket each year, ages ${s.startAge} to ${s.endAge}${cap}`;
+    }
+    if (s.mode === 'fixed-annual') return `Convert ${money(s.amount)} a year, ages ${s.startAge} to ${s.endAge}`;
+    return 'Custom amounts for specific ages';
+  });
   const rmdAge = $derived(rmdStartAge($activeProfile.household.birthYear));
   const TABS: Array<{ id: View; label: string }> = [
     { id: 'plan', label: 'Plan' },
@@ -44,7 +57,15 @@
   {:else}
     <div class="grid lg:grid-cols-[360px_1fr] gap-4 items-start">
       <div class="space-y-4">
-        {#if view === 'stress'}<MCControls />{:else}<StrategyPanel />{/if}
+        {#if view === 'stress'}
+          <div class="card space-y-2">
+            <h2 class="h-section">What is being tested</h2>
+            <p class="text-sm"><span class="text-slate-500">Your plan:</span> <strong>{strategyText}</strong></p>
+            <p class="text-sm"><span class="text-slate-500">Compared with:</span> <strong>the same plan with no conversions</strong></p>
+            <button class="btn-ghost" onclick={() => (view = 'plan')}>Change the plan</button>
+          </div>
+          <MCControls />
+        {:else}<StrategyPanel />{/if}
       </div>
       <div class="space-y-4 min-w-0">
         {#if view === 'plan'}
@@ -58,6 +79,11 @@
           <StrategyComparisonChart />
           <ConversionWindowChart />
           <div class="overflow-x-auto"><YearTable /></div>
+        {:else if strategy.mode === 'none'}
+          <div class="card border-amber-300 bg-amber-50">
+            <p class="text-sm">Your plan has no Roth conversions, so there is nothing to compare. Choose a conversion strategy on the Plan tab first.</p>
+            <button class="btn-primary mt-2" onclick={() => (view = 'plan')}>Go to the Plan tab</button>
+          </div>
         {:else if $mcResultStore}
           <MCSummaryCards />
           <FanChart title="Total balance — percentile bands" series="totalBalanceByAge" />
@@ -65,8 +91,9 @@
           <FanChart title="Tax-deferred — percentile bands" series="taxDeferredByAge" />
         {:else}
           <div class="card text-center text-slate-600">
-            <p>No stress test yet.</p>
-            <p class="mt-1">Set the market assumptions on the left and press <strong>Run</strong> to replay your plan across many random return paths.</p>
+            <p class="font-medium text-slate-800">No stress test yet.</p>
+            <p class="mt-1">Markets are unpredictable, so this replays your plan through hundreds of random markets, good and bad. It shows how often converting to Roth beats not converting, and how likely you are to run out of money.</p>
+            <p class="mt-1">Adjust the market assumptions on the left if you like, then press <strong>Run</strong>.</p>
           </div>
         {/if}
       </div>
