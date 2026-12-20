@@ -1,7 +1,7 @@
 {
   "name": "TAXFLOW by ClarityPath",
   "short_name": "TAXFLOW",
-  "description": "One private tax profile to optimize your tax returns, Roth conversions and portfolio. Data stays on your device.",
+  "description": "One private tax profile to optimize your tax returns, Social Security timing and Roth conversions. Data stays on your device.",
   "lang": "en",
   "start_url": "./",
   "scope": "./",

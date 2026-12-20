@@ -2,7 +2,7 @@
 
 By [ClarityPath](https://claritypath.us). Live at **claritypath.us/taxflow**.
 
-One private tax profile that drives four optimizers. **Not a tax-filing app.**
+One private tax profile that drives three optimizers. **Not a tax-filing app.**
 
 | Tab | What it optimizes | Replaces |
 |---|---|---|
@@ -10,7 +10,6 @@ One private tax profile that drives four optimizers. **Not a tax-filing app.**
 | Tax returns | This year's tax: opportunities, what-ifs, state comparison, ACA cliff | `tax-talaivaa` |
 | Social Security | Grid of claim ages for you and a spouse (working or not), and the savings upside of claiming early | — |
 | Roth conversions | Multi-year conversion plan with RMD, IRMAA, ACA, Monte Carlo | `roth-talaivaa` |
-| Portfolio | Efficient frontier with tax-drag adjusted returns | `ef-talaivaa` |
 
 Built for all taxpayers, with extra coverage for high-net-worth and retired HNW households
 (pre-Medicare private insurance, taxable-account yield drag, NIIT, 0% gain harvesting, QCDs,
@@ -47,13 +46,11 @@ npm run deploy     # build + gh-pages
 src/lib/
   tax-core/        single-year tax interpreter + rule types (YAML-driven)
   sim/             multi-year Roth simulator, RMD, IRMAA, ACA, Monte Carlo
-  ef/              efficient-frontier math, holdings cache
   profile/         TaxProfile model, adapters, IndexedDB layer
   analysis/        one-year analysis, what-ifs, state compare, insights
   stores/          profiles (autosaved), rules, derived Roth stores
-  components/      profile/ tabs/ roth/ tax/ ef/ viz/ common/
+  components/      profile/ tabs/ roth/ tax/ ss/ viz/ common/
 public/tax-configs/tax-{2024,2025,2026}.yml    tax rules, edit and redeploy
-public/data/holdings_cache.yml                 expected return / vol / correlation per ticker
 ```
 
 Data-driven rules: update the YAML for new tax law; no code change needed for brackets, deductions,

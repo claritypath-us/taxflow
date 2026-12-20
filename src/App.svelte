@@ -10,7 +10,6 @@
   import ProfileTab from './lib/components/profile/ProfileTab.svelte';
   import TaxTab from './lib/components/tabs/TaxTab.svelte';
   import RothTab from './lib/components/tabs/RothTab.svelte';
-  import PortfolioTab from './lib/components/tabs/PortfolioTab.svelte';
   import SocialSecurityTab from './lib/components/tabs/SocialSecurityTab.svelte';
   import InstallButton from './lib/components/common/InstallButton.svelte';
 
@@ -84,10 +83,8 @@
       <TaxTab />
     {:else if $route === 'social-security'}
       <SocialSecurityTab />
-    {:else if $route === 'roth'}
-      <RothTab />
     {:else}
-      <PortfolioTab />
+      <RothTab />
     {/if}
 
     <footer class="text-xs text-slate-500 mt-8 space-y-1">
@@ -99,7 +96,7 @@
     </footer>
   </main>
 
-  <nav class="xl:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 grid grid-cols-5 z-40 pb-[env(safe-area-inset-bottom)] no-print" aria-label="Main">
+  <nav class="xl:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 grid grid-cols-4 z-40 pb-[env(safe-area-inset-bottom)] no-print" aria-label="Main">
     {#each ROUTES as r (r.id)}
       <a href={`#/${r.id}`} aria-current={$route === r.id ? 'page' : undefined}
         class="flex flex-col items-center justify-center min-h-14 text-xs {$route === r.id ? 'text-teal-800 font-semibold bg-teal-50' : 'text-slate-600'}">

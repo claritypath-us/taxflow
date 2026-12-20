@@ -60,7 +60,7 @@
   <div class="card bg-teal-50 border-teal-200">
     <h1 class="text-xl font-semibold text-teal-900">Your tax profile</h1>
     <p class="text-sm text-teal-900/80 mt-1">
-      Fill this in once, top to bottom. Every optimizer (tax returns, Roth conversions, portfolio) reads from it, so a change here updates all of them.
+      Fill this in once, top to bottom. Every optimizer (tax returns, Social Security, Roth conversions) reads from it, so a change here updates all of them.
       This is a planning tool, not a filing app, so estimates are fine.
     </p>
     <nav class="flex gap-2 overflow-x-auto mt-3 -mx-1 px-1 pb-1" aria-label="Profile sections">

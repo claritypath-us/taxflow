@@ -149,8 +149,6 @@ export interface PlanSection {
 /** Saved preferences for each optimizer tab. */
 export interface PlansSection {
   rothStrategy: ConversionStrategy;
-  portfolioTickers: string;
-  riskFreeRate: number;
 }
 
 /** One complete, saved tax profile used by every tab. */
@@ -229,8 +227,6 @@ export function blankProfile(name = 'New profile'): TaxProfile {
     },
     plans: {
       rothStrategy: { mode: 'fill-bracket', targetMarginalRate: 0.24, startAge: 65, endAge: 72, annualCap: 0, avoidIRMAA: true },
-      portfolioTickers: 'VTI, VTV, SCHD, VIG, QQQ, AAPL, MSFT',
-      riskFreeRate: 0.0425,
     },
   };
 }

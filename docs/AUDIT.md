@@ -25,7 +25,7 @@
    - Taxable-account interest and dividends were never taxed in the multi-year plan. Added (yield drag).
    - Pre-Medicare marketplace insurance and the ACA subsidy cliff were absent. Added (premium, credit, cliff-aware conversion).
    - NIIT excluded short-term gains. Fixed.
-5. **ef-talaivaa** is a standalone frontier tool; it had no notion of account type or tax drag. TAXFLOW adds after-tax returns for taxable accounts.
+5. **ef-talaivaa** is a standalone frontier tool; it had no notion of account type or tax drag. The frontier tool was carried into TAXFLOW and later removed to keep the app to tax strategy.
 6. **Not carried over:** Sankey / budget pie views from tax-talaivaa (components are in `components/tax/` but not wired), per-lever slider UI (replaced by the profile + what-if sliders).
 
 ## Known limits in TAXFLOW (planning-grade, not filing-grade)
@@ -37,4 +37,3 @@
 - Cash left after spending and taxes is saved to the taxable account; 401(k)/HSA contributions are not credited to their own balances in the multi-year plan.
 - IRMAA uses 2025 CMS tables indexed forward.
 - Estate view is informational (exemption comparison only).
-- Efficient frontier uses a single-factor covariance from a static cache; not investment advice.
