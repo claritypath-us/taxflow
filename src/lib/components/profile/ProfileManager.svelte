@@ -23,7 +23,8 @@
   }
 
   async function onImport(e: Event): Promise<void> {
-    const f = (e.currentTarget as HTMLInputElement).files?.[0];
+    const input = e.currentTarget as HTMLInputElement;
+    const f = input.files?.[0];
     if (!f) return;
     try {
       const n = await importProfiles(await f.text());
@@ -31,7 +32,7 @@
     } catch {
       message = 'That file is not a TAXFLOW export.';
     }
-    (e.currentTarget as HTMLInputElement).value = '';
+    input.value = '';
   }
 
   function remove(): void {

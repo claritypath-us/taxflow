@@ -14,6 +14,12 @@ const MEDICAL_AGI_FLOOR = 0.075;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+/**
+ * Shared formatter for amounts in labels and suggestions. `toLocaleString()` builds a new one on
+ * every call, which dominated multi-year runs in the browser.
+ */
+const NUMBER = new Intl.NumberFormat();
+
 function applyBrackets(income: number, brackets: Bracket[]): { total: number; breakdown: BracketBreakdown[] } {
   const sorted = [...brackets].sort((a, b) => a.floor - b.floor);
   let remaining = Math.max(0, income);
@@ -29,8 +35,8 @@ function applyBrackets(income: number, brackets: Bracket[]): { total: number; br
     total += taxInBracket;
     breakdown.push({
       bracket: b.ceiling != null
-        ? `$${b.floor.toLocaleString()} – $${b.ceiling.toLocaleString()}`
-        : `$${b.floor.toLocaleString()}+`,
+        ? `$${NUMBER.format(b.floor)} – $${NUMBER.format(b.ceiling)}`
+        : `$${NUMBER.format(b.floor)}+`,
       rate: b.rate,
       income: taxable,
       tax: taxInBracket,
@@ -243,8 +249,8 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
       capitalGainsTax += tax;
       capitalGainsBracketBreakdown.push({
         bracket: b.ceiling != null
-          ? `$${b.floor.toLocaleString()} – $${b.ceiling.toLocaleString()}`
-          : `$${b.floor.toLocaleString()}+`,
+          ? `$${NUMBER.format(b.floor)} – $${NUMBER.format(b.ceiling)}`
+          : `$${NUMBER.format(b.floor)}+`,
         rate: b.rate,
         income: taxable,
         tax,
@@ -411,7 +417,7 @@ export function generateSuggestions(rules: TaxRules, scenario: ScenarioInputs, r
     suggestions.push({
       action: 'Max Your IRA',
       saving,
-      text: `Add $${iraHeadroom.toLocaleString()} more to your traditional IRA to save ~$${saving.toLocaleString()} at your ${(result.marginalRate * 100).toFixed(0)}% rate.`,
+      text: `Add $${NUMBER.format(iraHeadroom)} more to your traditional IRA to save ~$${NUMBER.format(saving)} at your ${(result.marginalRate * 100).toFixed(0)}% rate.`,
     });
   }
 
@@ -424,7 +430,7 @@ export function generateSuggestions(rules: TaxRules, scenario: ScenarioInputs, r
     suggestions.push({
       action: 'Drop a Tax Bracket',
       saving,
-      text: `Only $${topBracket.income.toLocaleString()} sits in your top ${(topBracket.rate * 100).toFixed(0)}% bracket. Shift it via pre-tax contributions to save ~$${saving.toLocaleString()} — the ${(rateDiff * 100).toFixed(0)}pt rate difference makes this worthwhile.`,
+      text: `Only $${NUMBER.format(topBracket.income)} sits in your top ${(topBracket.rate * 100).toFixed(0)}% bracket. Shift it via pre-tax contributions to save ~$${NUMBER.format(saving)} — the ${(rateDiff * 100).toFixed(0)}pt rate difference makes this worthwhile.`,
     });
   }
 
@@ -437,7 +443,7 @@ export function generateSuggestions(rules: TaxRules, scenario: ScenarioInputs, r
       suggestions.push({
         action: 'Tip Into Itemizing',
         saving,
-        text: `You're $${Math.round(gap).toLocaleString()} short of beating your $${stdDed.toLocaleString()} standard deduction. Bundle charitable gifts or prepay deductibles to unlock ~$${saving.toLocaleString()} in savings.`,
+        text: `You're $${NUMBER.format(Math.round(gap))} short of beating your $${NUMBER.format(stdDed)} standard deduction. Bundle charitable gifts or prepay deductibles to unlock ~$${NUMBER.format(saving)} in savings.`,
       });
     }
   } else {
@@ -447,7 +453,7 @@ export function generateSuggestions(rules: TaxRules, scenario: ScenarioInputs, r
       suggestions.push({
         action: 'Itemizing Wins',
         saving,
-        text: `Your itemized deductions beat the standard deduction by $${extra.toLocaleString()}, saving $${saving.toLocaleString()} in federal tax. Look for more deductible expenses to widen the gap.`,
+        text: `Your itemized deductions beat the standard deduction by $${NUMBER.format(extra)}, saving $${NUMBER.format(saving)} in federal tax. Look for more deductible expenses to widen the gap.`,
       });
     }
   }
@@ -463,7 +469,7 @@ export function generateSuggestions(rules: TaxRules, scenario: ScenarioInputs, r
         suggestions.push({
           action: 'CG Rate Headroom',
           saving,
-          text: `$${Math.round(headroom).toLocaleString()} before the ${(b.rate * 100).toFixed(0)}% capital gains rate kicks in. Harvest losses or defer income to stay in the ${(currentCgRate * 100).toFixed(0)}% tier.`,
+          text: `$${NUMBER.format(Math.round(headroom))} before the ${(b.rate * 100).toFixed(0)}% capital gains rate kicks in. Harvest losses or defer income to stay in the ${(currentCgRate * 100).toFixed(0)}% tier.`,
         });
       }
       break;
@@ -478,7 +484,7 @@ export function generateSuggestions(rules: TaxRules, scenario: ScenarioInputs, r
     suggestions.push({
       action: 'Reduce NIIT',
       saving: Math.round(niitPaid),
-      text: `You owe $${Math.round(niitPaid).toLocaleString()} in NIIT. Tax-exempt bonds, deferring investment income, or increasing deductions to bring MAGI under $${niitThreshold.toLocaleString()} can eliminate it.`,
+      text: `You owe $${NUMBER.format(Math.round(niitPaid))} in NIIT. Tax-exempt bonds, deferring investment income, or increasing deductions to bring MAGI under $${NUMBER.format(niitThreshold)} can eliminate it.`,
     });
   } else if (isFinite(niitThreshold)) {
     const headroom = niitThreshold - result.magi;
@@ -489,7 +495,7 @@ export function generateSuggestions(rules: TaxRules, scenario: ScenarioInputs, r
       suggestions.push({
         action: 'Watch NIIT Threshold',
         saving,
-        text: `MAGI is $${Math.round(headroom).toLocaleString()} from triggering NIIT. A modest income shift or extra deduction keeps you clear and saves up to $${saving.toLocaleString()}.`,
+        text: `MAGI is $${NUMBER.format(Math.round(headroom))} from triggering NIIT. A modest income shift or extra deduction keeps you clear and saves up to $${NUMBER.format(saving)}.`,
       });
     }
   }

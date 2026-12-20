@@ -1,7 +1,9 @@
 <script lang="ts">
   import { activeProfile } from '../../stores/profiles';
   import { rulesStore } from '../../stores/rules';
+  import { OUTLOOK_OPTIONS, SEX_OPTIONS } from '../../sim/longevity';
   import { primaryAge, spouseAge } from '../../profile/adapters';
+  import { fraFor, fraLabel } from '../../sim/socialSecurity';
   import Num from '../common/Num.svelte';
   import Pick from '../common/Pick.svelte';
   import Toggle from '../common/Toggle.svelte';
@@ -86,7 +88,23 @@
       <Num label="Children under 17" kind="int" min={0} max={12} bind:value={$activeProfile.household.dependents} />
       <Num label="Tax year" kind="int" min={2024} max={2026} bind:value={$activeProfile.taxYear} help="2024–2026 rules are bundled." />
       <Num label="Retire / retired at age" kind="int" min={40} max={80} bind:value={$activeProfile.household.retireAge} />
+      <Num label="Your Social Security at full retirement age (monthly, optional)" bind:value={$activeProfile.benefits.ssMonthlyAtFRA}
+        help={`From your ssa.gov statement, in today's dollars. Your full retirement age is ${fraLabel(fraFor($activeProfile.household.birthYear))}.`} />
+      {#if hasSpouse && !$activeProfile.benefits.spouseNoWorkRecord}
+        <Num label="Spouse's own Social Security at full retirement age (monthly, optional)" bind:value={$activeProfile.benefits.spouseSSMonthlyAtFRA}
+          help="From their ssa.gov statement. Any spousal top-up is added automatically." />
+      {/if}
+      <Pick label="Sex (for life expectancy)" bind:value={$activeProfile.household.sex} options={SEX_OPTIONS} />
+      <Pick label="Health vs. others your age" bind:value={$activeProfile.household.longevityOutlook} options={OUTLOOK_OPTIONS} />
+      {#if hasSpouse}
+        <Pick label="Spouse's sex" bind:value={$activeProfile.household.spouseSex} options={SEX_OPTIONS} />
+        <Pick label="Spouse's health vs. others their age" bind:value={$activeProfile.household.spouseLongevityOutlook} options={OUTLOOK_OPTIONS} />
+      {/if}
     </Grid>
+    {#if hasSpouse}
+      <Toggle label="My spouse has no Social Security of their own" bind:checked={$activeProfile.benefits.spouseNoWorkRecord}
+        help="They collect spousal and survivor benefits on your record." />
+    {/if}
     <Toggle label="I am already retired (no wages going forward)" bind:checked={$activeProfile.household.retired} />
   </Section>
 
@@ -114,10 +132,8 @@
 
   <Section n={3} id="sec-3" title="Future income & benefits" blurb="Used by the multi-year Roth plan.">
     <Grid>
-      <Num label="Your Social Security at full retirement age (monthly)" bind:value={$activeProfile.benefits.ssMonthlyAtFRA} help="From ssa.gov, in today's dollars." />
       <Num label="Your claim age" kind="int" min={62} max={70} bind:value={$activeProfile.benefits.ssClaimAge} />
       {#if hasSpouse}
-        <Num label="Spouse Social Security at FRA (monthly)" bind:value={$activeProfile.benefits.spouseSSMonthlyAtFRA} />
         <Num label="Spouse claim age" kind="int" min={62} max={70} bind:value={$activeProfile.benefits.spouseSSClaimAge} />
       {/if}
       <Num label="Cost-of-living adjustment" kind="pct" min={0} max={0.08} bind:value={$activeProfile.benefits.ssCOLA} />

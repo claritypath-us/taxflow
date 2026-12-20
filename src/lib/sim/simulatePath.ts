@@ -16,6 +16,11 @@ export interface SimulatePathOptions {
   // Override the conversion strategy without mutating the scenario object.
   // Used by compare.ts to run a 'no conversion' counterfactual against the same scenario.
   strategyOverride?: ScenarioInputs['strategy'];
+  /**
+   * Already-simulated leading years to continue from. Valid only when the
+   * scenario differs from the one that produced them in later years alone.
+   */
+  resumeFrom?: YearState[];
 }
 
 // Synthesize a pre-sim MAGI for IRMAA's Y-2 lookback in the first 2 simulation years.
@@ -37,14 +42,14 @@ export function simulatePath(
     ? { ...scenario, strategy: opts.strategyOverride }
     : scenario;
 
-  const years: YearState[] = [];
-  let prev: YearState | null = null;
+  const years: YearState[] = [...(opts.resumeFrom ?? [])];
+  let prev: YearState | null = years[years.length - 1] ?? null;
   const horizon = Math.max(1, effectiveScenario.planUntilAge - effectiveScenario.currentAge + 1);
 
   const seedMAGI = synthesizePreSimMAGI(effectiveScenario);
-  const magiHistory: number[] = []; // index = sim year (0-based)
+  const magiHistory: number[] = years.map(y => y.magi); // index = sim year (0-based)
 
-  for (let i = 0; i < horizon; i++) {
+  for (let i = years.length; i < horizon; i++) {
     let overrideReturns: YearReturns | undefined;
     if (opts.returnPath) {
       overrideReturns = {

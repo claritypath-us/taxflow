@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   /**
    * Labeled numeric input with currency / percent / integer formatting.
    * Stores the raw number (percent kind stores 0.06 for "6").
@@ -29,6 +30,18 @@
 
   const shown = $derived(focused ? text : show(value));
 
+  /**
+   * Switch to the unformatted number for editing. Rewriting the text drops the
+   * browser's selection, so select it again or typing would append to it.
+   */
+  async function onFocus(e: FocusEvent): Promise<void> {
+    const input = e.currentTarget as HTMLInputElement;
+    focused = true;
+    text = String(Math.round(value * scale * 1000) / 1000);
+    await tick();
+    input.select();
+  }
+
   function onInput(e: Event): void {
     text = (e.currentTarget as HTMLInputElement).value;
     const n = Number(text.replace(/[$,%\s,]/g, ''));
@@ -54,7 +67,7 @@
       inputmode="decimal"
       autocomplete="off"
       value={shown}
-      onfocus={() => { focused = true; text = String(Math.round(value * scale * 1000) / 1000); }}
+      onfocus={onFocus}
       onblur={() => (focused = false)}
       oninput={onInput}
     />

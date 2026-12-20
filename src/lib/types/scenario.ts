@@ -117,6 +117,19 @@ export interface ScenarioInputs {
   pensionAnnual: number;
   pensionStartAge: number;
 
+  /** Full retirement age (fractional years); 67 when absent. */
+  ssFRA?: number;
+  spouseSSFRA?: number;
+  /** Across-the-board benefit reduction (0-1) from `ssCutYear`, e.g. trust fund depletion. */
+  ssCutPct?: number;
+  ssCutYear?: number;
+  /** Primary's age in their last year of life; absent = alive for the whole plan. Couples only. */
+  deathAge?: number;
+  /** Spouse's age in their last year of life. */
+  spouseDeathAge?: number;
+  /** Share of spending that continues after the first death (0-1); 0.75 when absent. */
+  survivorSpendingPct?: number;
+
   // Spending plan (today's dollars)
   annualSpending: number;
   inflation: InflationBreakdown; // weighted, per-category growth (see helpers)

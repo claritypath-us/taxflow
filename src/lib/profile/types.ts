@@ -1,6 +1,7 @@
 import type { FilingStatus } from '../tax-core/types/taxRules';
 import type { ConversionStrategy, InflationBreakdown, AccountType, TaxLawMode } from '../types/scenario';
 import { defaultInflationBreakdown } from '../types/scenario';
+import type { LongevityOutlook, Sex } from '../sim/longevity';
 
 /** Where health coverage comes from before Medicare. */
 export type HealthCoverage = 'employer' | 'marketplace' | 'medicare' | 'none';
@@ -27,6 +28,13 @@ export interface HouseholdSection {
   retired: boolean;
   /** Age you stop (or stopped) working. */
   retireAge: number;
+  /** Life table used for life expectancy. */
+  sex: Sex;
+  /** Health relative to the population, for life expectancy. */
+  longevityOutlook: LongevityOutlook;
+  /** Spouse's life table and health, for how long either of you may outlive the other. */
+  spouseSex: Sex;
+  spouseLongevityOutlook: LongevityOutlook;
 }
 
 /** Section 2 — this year's income, household totals. */
@@ -67,6 +75,8 @@ export interface BenefitsSection {
   ssClaimAge: number;
   spouseSSMonthlyAtFRA: number;
   spouseSSClaimAge: number;
+  /** Spouse has no work record: spousal and survivor benefits only. */
+  spouseNoWorkRecord: boolean;
   ssCOLA: number;
   /** Future annual pension (today's $) and start age. */
   pensionAnnual: number;
@@ -188,6 +198,7 @@ export function blankProfile(name = 'New profile'): TaxProfile {
     household: {
       birthYear: 0, spouseBirthYear: 0, filingStatus: 'single', state: 'none',
       subJurisdiction: 'none', retirementState: 'none', dependents: 0, retired: false, retireAge: 65,
+      sex: 'unspecified', longevityOutlook: 'average', spouseSex: 'unspecified', spouseLongevityOutlook: 'average',
     },
     income: {
       wages: 0, bonus: 0, selfEmployment: 0, interest: 0, qualifiedDividends: 0, shortTermGains: 0, shortTermLosses: 0,
@@ -195,7 +206,7 @@ export function blankProfile(name = 'New profile'): TaxProfile {
       rothConversionsThisYear: 0, isoExercised: false, amtPreferenceItems: false,
     },
     benefits: {
-      ssMonthlyAtFRA: 0, ssClaimAge: 67, spouseSSMonthlyAtFRA: 0, spouseSSClaimAge: 67, ssCOLA: 0.025,
+      ssMonthlyAtFRA: 0, ssClaimAge: 67, spouseSSMonthlyAtFRA: 0, spouseSSClaimAge: 67, spouseNoWorkRecord: false, ssCOLA: 0.025,
       pensionAnnual: 0, pensionStartAge: 65, otherPassiveIncome: 0, otherIncomeEndAge: 120,
     },
     accounts: {

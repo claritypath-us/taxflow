@@ -1,5 +1,6 @@
 import type { ScenarioInputs as TaxLevers } from '../tax-core/types/taxRules';
 import type { ScenarioInputs } from '../types/scenario';
+import { fraFor } from '../sim/socialSecurity';
 import { PLAN_YEAR, type TaxProfile } from './types';
 
 /**
@@ -90,7 +91,9 @@ export function profileToScenario(p: TaxProfile): ScenarioInputs {
     retireAge: h.retired ? Math.min(h.retireAge, age) : Math.max(h.retireAge, age + 1),
     ssMonthlyAtFRA: b.ssMonthlyAtFRA,
     ssClaimAge: b.ssClaimAge,
-    spouseSSMonthlyAtFRA: b.spouseSSMonthlyAtFRA,
+    ssFRA: fraFor(h.birthYear),
+    spouseSSFRA: h.spouseBirthYear > 0 ? fraFor(h.spouseBirthYear) : 67,
+    spouseSSMonthlyAtFRA: b.spouseNoWorkRecord ? 0 : b.spouseSSMonthlyAtFRA,
     spouseSSClaimAge: b.spouseSSClaimAge,
     pensionAnnual: b.pensionAnnual || p.income.pension,
     pensionStartAge: b.pensionAnnual ? b.pensionStartAge : Math.min(b.pensionStartAge, age),

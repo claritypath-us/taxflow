@@ -1,10 +1,11 @@
 import { readable } from 'svelte/store';
 
-/** The four top-level screens, in the order a user should visit them. */
-export type Route = 'profile' | 'returns' | 'roth' | 'portfolio';
+/** The top-level screens, in the order a user should visit them. */
+export type Route = 'profile' | 'returns' | 'social-security' | 'roth' | 'portfolio';
 export const ROUTES: Array<{ id: Route; label: string; short: string; icon: string }> = [
   { id: 'profile', label: 'Tax profile', short: 'Profile', icon: '👤' },
   { id: 'returns', label: 'Tax returns', short: 'Returns', icon: '🧾' },
+  { id: 'social-security', label: 'Social Security', short: 'Soc. Sec.', icon: '🏛️' },
   { id: 'roth', label: 'Roth conversions', short: 'Roth', icon: '🔄' },
   { id: 'portfolio', label: 'Portfolio', short: 'Portfolio', icon: '📈' },
 ];

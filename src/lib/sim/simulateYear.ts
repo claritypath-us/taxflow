@@ -4,7 +4,9 @@ import type { ScenarioInputs, AccountType } from '../types/scenario';
 import type { YearState, AccountBalances, WithdrawalBreakdown } from '../types/yearState';
 import { calcRMD, rmdStartAge } from './rmd';
 import { acaNetPremium, fplFor } from './aca';
-import { annualSSForYear, taxableSSPortion } from './socialSecurity';
+import {
+  annualSSForYear, fraFor, spousalStartAge, spousalTopUp, survivorPayable, taxableSSPortion, EARNINGS_TEST_LIMIT_2026,
+} from './socialSecurity';
 import { projectRules } from './projectRules';
 import { resolveConversion, bracketCeilingFor } from './conversionStrategy';
 import { irmaaSurcharge, irmaaNoSurchargeCeiling } from './irmaa';
@@ -39,16 +41,41 @@ interface TaxParts {
   medical: number;
 }
 
+/**
+ * The survivor's benefit on the late partner's record for one year, in that
+ * year's dollars. Assumed claimed as soon as allowed (the death, or age 60).
+ * @param scenario Scenario with the death age set.
+ * @param meAlive Whether the primary is the survivor.
+ * @param age Primary-timeline age this year.
+ * @param startYear Calendar year of the current ages.
+ * @returns Annual amount before any earnings test.
+ */
+function survivorAnnual(scenario: ScenarioInputs, meAlive: boolean, age: number, startYear: number): number {
+  const elapsed = age - scenario.currentAge;
+  const me = { pia: scenario.ssMonthlyAtFRA, claimAge: scenario.ssClaimAge, fra: scenario.ssFRA ?? 67 };
+  const them = { pia: scenario.spouseSSMonthlyAtFRA, claimAge: scenario.spouseSSClaimAge, fra: scenario.spouseSSFRA ?? 67 };
+  const deceased = meAlive ? them : me;
+  const deceasedNow = meAlive ? scenario.spouseAge : scenario.currentAge;
+  const survivorNow = meAlive ? scenario.currentAge : scenario.spouseAge;
+  const ageAtDeath = (meAlive ? scenario.spouseDeathAge : scenario.deathAge) ?? 0;
+  const startAge = Math.max(60, survivorNow + (ageAtDeath - deceasedNow) + 1);
+  if (survivorNow + elapsed < startAge) return 0;
+  // The survivor schedule for full retirement age runs two birth years behind the retirement one.
+  const fra = fraFor(startYear - survivorNow - 2);
+  return survivorPayable(deceased, ageAtDeath, startAge, fra) * 12 * Math.pow(1 + scenario.ssCOLA, elapsed);
+}
+
 // Build the interpreter lever record for this year.
 function buildTaxInputs(
   scenario: ScenarioInputs,
+  filingStatus: ScenarioInputs['filingStatus'],
   parts: TaxParts,
   state: string,
   age: number,
   spouseAge: number | null,
 ): TaxInputs {
   return {
-    filing_status: scenario.filingStatus,
+    filing_status: filingStatus,
     age,
     spouse_age: spouseAge ?? 0,
     wages_income: parts.wages,
@@ -63,6 +90,51 @@ function buildTaxInputs(
     charitable_contributions: parts.charity,
     medical_expenses: parts.medical,
     state,
+  };
+}
+
+/**
+ * Primary earner's benefit, including the earnings test: wages above the exempt
+ * amount before full retirement age withhold $1 per $2, and the benefit is
+ * recalculated at full retirement age to credit the withheld months. The plan's
+ * household wages are treated as the primary earner's.
+ */
+function primaryBenefit(scenario: ScenarioInputs, age: number, startYear: number): number {
+  const fra = scenario.ssFRA ?? 67;
+  const { ssClaimAge: claim, ssMonthlyAtFRA: pia, ssCOLA, currentAge } = scenario;
+  if (age < claim) return 0;
+  const rate = blendedInflationRate(scenario.inflation);
+  let monthsWithheld = 0;
+  const withheldAt = (a: number): number => {
+    if (a >= Math.floor(fra) || a >= scenario.retireAge) return 0;
+    const n = a - currentAge;
+    const wages = scenario.currentWages * expenseInflationFactor(scenario.inflation, n);
+    const limit = EARNINGS_TEST_LIMIT_2026 * Math.pow(1 + rate, startYear + n - 2026);
+    const benefit = annualSSForYear(pia, claim, a, n, ssCOLA, fra);
+    const withheld = Math.min(benefit, Math.max(0, (wages - limit) / 2));
+    if (benefit > 0) monthsWithheld += (12 * withheld) / benefit;
+    return withheld;
+  };
+  for (let a = Math.max(claim, currentAge); a < age; a++) withheldAt(a);
+  const thisYear = withheldAt(age);
+  const credited = monthsWithheld > 0 && age >= fra ? Math.min(fra, claim + monthsWithheld / 12) : claim;
+  return Math.max(0, annualSSForYear(pia, credited, Math.max(age, credited), age - currentAge, ssCOLA, fra) - thisYear);
+}
+
+/**
+ * Annual spousal top-ups for both partners. Zero unless married with a spouse
+ * in the plan, and until both have claimed.
+ */
+function spousalBenefits(scenario: ScenarioInputs, age: number, spouseAge: number | null): { primary: number; spouse: number } {
+  if (spouseAge == null || !scenario.filingStatus.startsWith('married')) return { primary: 0, spouse: 0 };
+  const me = { pia: scenario.ssMonthlyAtFRA, claimAge: scenario.ssClaimAge, fra: scenario.ssFRA ?? 67 };
+  const them = { pia: scenario.spouseSSMonthlyAtFRA, claimAge: scenario.spouseSSClaimAge, fra: scenario.spouseSSFRA ?? 67 };
+  const cola = 12 * Math.pow(1 + scenario.ssCOLA, age - scenario.currentAge);
+  const myStart = spousalStartAge(me.claimAge, them.claimAge, scenario.currentAge, scenario.spouseAge);
+  const theirStart = spousalStartAge(them.claimAge, me.claimAge, scenario.spouseAge, scenario.currentAge);
+  return {
+    primary: age >= myStart ? spousalTopUp(me, them.pia, myStart) * cola : 0,
+    spouse: spouseAge >= theirStart ? spousalTopUp(them, me.pia, theirStart) * cola : 0,
   };
 }
 
@@ -118,20 +190,41 @@ export function simulateYear(
 
   // Project the tax rules to this calendar year (handles TCJA sunset + inflation of brackets)
   const rules = projectRules(ctx.baseRules, year, blendRate, scenario.taxLawMode);
-  const fs = scenario.filingStatus;
-  const isWorking = age < scenario.retireAge;
-  const state = isWorking ? scenario.currentState : scenario.retirementState;
+  // A death takes effect the year after: the survivor files single, spends less
+  // and owns the accounts.
+  const meAlive = spouseAge == null || scenario.deathAge == null || age <= scenario.deathAge;
+  const themAlive = spouseAge != null && (scenario.spouseDeathAge == null || spouseAge <= scenario.spouseDeathAge);
+  const widowed = spouseAge != null && (!meAlive || !themAlive);
+  const fs = widowed ? 'single' : scenario.filingStatus;
+  const taxAge = meAlive ? age : (spouseAge as number);
+  const taxSpouseAge = widowed ? null : spouseAge;
+  const spendingShare = widowed ? scenario.survivorSpendingPct ?? 0.75 : 1;
+  const personShare = widowed ? 0.5 : 1;
+  const isWorking = meAlive && age < scenario.retireAge;
+  const state = age < scenario.retireAge ? scenario.currentState : scenario.retirementState;
 
   // ── Mandatory inflows ─────────────────────────────────────────────────────
   const wages = isWorking ? scenario.currentWages * inflationFactor : 0;
-  const pension = age >= scenario.pensionStartAge ? scenario.pensionAnnual * inflationFactor : 0;
-  const ssPrimary = annualSSForYear(scenario.ssMonthlyAtFRA, scenario.ssClaimAge, age, yearsSinceBase, scenario.ssCOLA);
-  const ssSpouse = spouseAge != null
-    ? annualSSForYear(scenario.spouseSSMonthlyAtFRA, scenario.spouseSSClaimAge, spouseAge, yearsSinceBase, scenario.ssCOLA)
+  const pension = meAlive && age >= scenario.pensionStartAge ? scenario.pensionAnnual * inflationFactor : 0;
+  let ssPrimary = meAlive ? primaryBenefit(scenario, age, ctx.startYear) : 0;
+  let ssSpouse = spouseAge != null && themAlive
+    ? annualSSForYear(scenario.spouseSSMonthlyAtFRA, scenario.spouseSSClaimAge, spouseAge, yearsSinceBase, scenario.ssCOLA, scenario.spouseSSFRA)
     : 0;
-  const ssGross = ssPrimary + ssSpouse;
-  const birthYear = ctx.startYear - scenario.currentAge;
-  const rmd = calcRMD(open.taxDeferred, age, rmdStartAge(birthYear));
+  const ssCut = year >= (scenario.ssCutYear ?? Infinity) ? (scenario.ssCutPct ?? 0) : 0;
+  const spousal = widowed ? { primary: 0, spouse: 0 } : spousalBenefits(scenario, age, spouseAge);
+  if (widowed && scenario.filingStatus.startsWith('married')) {
+    // The survivor receives the larger of their own benefit and the survivor benefit.
+    let survivor = survivorAnnual(scenario, meAlive, age, ctx.startYear);
+    if (meAlive && age < Math.floor(scenario.ssFRA ?? 67)) {
+      const limit = EARNINGS_TEST_LIMIT_2026 * Math.pow(1 + blendRate, ctx.startYear + yearsSinceBase - 2026);
+      survivor = Math.max(0, survivor - Math.max(0, (wages - limit) / 2));
+    }
+    if (meAlive) ssPrimary = Math.max(ssPrimary, survivor);
+    else ssSpouse = Math.max(ssSpouse, survivor);
+  }
+  const ssGross = (ssPrimary + ssSpouse + spousal.primary + spousal.spouse) * (1 - ssCut);
+  const birthYear = ctx.startYear - (meAlive ? scenario.currentAge : scenario.spouseAge);
+  const rmd = calcRMD(open.taxDeferred, taxAge, rmdStartAge(birthYear));
 
   // Taxable-account yield is taxed every year even when reinvested (HNW tax drag).
   const interest = open.taxable * (scenario.taxableInterestYield ?? 0);
@@ -140,10 +233,10 @@ export function simulateYear(
   const propertyTax = (scenario.propertyTaxAnnual ?? 0) * inflationFactor;
   const mortgageInt = age < (scenario.mortgageEndAge ?? 0) ? (scenario.mortgageInterestAnnual ?? 0) : 0;
   const charity = (scenario.charityAnnual ?? 0) * inflationFactor;
-  const oopMedical = (scenario.outOfPocketMedical ?? 0) * inflationFactor;
-  const wantsACA = (scenario.includeACA ?? false) && age < (scenario.privateInsuranceUntilAge ?? 65);
-  const acaPremium = wantsACA ? (scenario.privateInsurancePremium ?? 0) * inflationFactor : 0;
-  const householdSize = scenario.spouseAge > 0 ? 2 : 1;
+  const oopMedical = (scenario.outOfPocketMedical ?? 0) * inflationFactor * personShare;
+  const wantsACA = (scenario.includeACA ?? false) && taxAge < (scenario.privateInsuranceUntilAge ?? 65);
+  const acaPremium = wantsACA ? (scenario.privateInsurancePremium ?? 0) * inflationFactor * personShare : 0;
+  const householdSize = scenario.spouseAge > 0 && !widowed ? 2 : 1;
   const acaFor = (magiNow: number) => acaPremium > 0
     ? acaNetPremium(acaPremium, magiNow, householdSize, year, blendRate, scenario.acaEnhancedSubsidies ?? false)
     : { netPremium: 0, subsidy: 0, cliffMagi: 0, eligible: false };
@@ -155,7 +248,7 @@ export function simulateYear(
   const taxableIncomeBeforeConversion = Math.max(0, ordinaryBeforeConversion - stdDed);
   let conversion = resolveConversion(
     scenario.strategy,
-    age,
+    taxAge,
     ordinaryBeforeConversion,
     taxableIncomeBeforeConversion,
     rules,
@@ -168,7 +261,7 @@ export function simulateYear(
   // conversion (plus the ordinary withdrawals that fund spending + tax) would
   // spill into a higher bracket or trip an IRMAA tier.
   function computeYear(conv: number) {
-    const spendingNeeded = scenario.annualSpending * inflationFactor;
+    const spendingNeeded = scenario.annualSpending * inflationFactor * spendingShare;
 
     const wd: WithdrawalBreakdown = { ...ZERO_WD };
     let realized = 0;
@@ -197,13 +290,15 @@ export function simulateYear(
       medical: oopMedical + aca.netPremium,
     });
 
-    let taxInputs = buildTaxInputs(scenario, partsNow(), state, age, spouseAge);
+    let taxInputs = buildTaxInputs(scenario, fs, partsNow(), state, taxAge, taxSpouseAge);
     let taxResult = interpret(rules, taxInputs);
-    aca = acaFor(taxResult.magi);
+    // Marketplace MAGI includes the untaxed part of Social Security; IRMAA MAGI does not.
+    const acaMagi = () => taxResult.magi + Math.max(0, ssGross - ssTaxable);
+    aca = acaFor(acaMagi());
 
     // ── IRMAA (Medicare surcharge) — based on MAGI from 2 years prior ─────────
     const irmaa = (scenario.includeIRMAA && magiLookback != null && magiLookback >= 0)
-      ? irmaaSurcharge(magiLookback, fs, year, blendRate, age, spouseAge)
+      ? irmaaSurcharge(magiLookback, fs, year, blendRate, taxAge, taxSpouseAge)
       : { tier: 0, tierLabel: scenario.includeIRMAA ? 'Pre-Medicare' : 'IRMAA off', partBAnnual: 0, partDAnnual: 0, totalAnnual: 0, payers: 0, magiUsed: magiLookback ?? 0 };
 
     let cashIn = wages + pension + ssGross + rmd + rental;
@@ -238,9 +333,9 @@ export function simulateYear(
           realized += rg;
           // Recompute tax with updated income (withdrawals feed SS taxation and ACA MAGI)
           ssTaxable = taxableSSPortion(ssGross, provisional(), 0, fs);
-          taxInputs = buildTaxInputs(scenario, partsNow(), state, age, spouseAge);
+          taxInputs = buildTaxInputs(scenario, fs, partsNow(), state, taxAge, taxSpouseAge);
           taxResult = interpret(rules, taxInputs);
-          aca = acaFor(taxResult.magi);
+          aca = acaFor(acaMagi());
           cashIn = wages + pension + ssGross + rmd + rental + wd.taxable + wd.taxDeferred + wd.taxFree;
           needed = spendingNeeded + taxResult.totalTax + irmaa.totalAnnual + aca.netPremium - cashIn;
           progressed = true;
@@ -254,10 +349,17 @@ export function simulateYear(
     const newSSTaxable = taxableSSPortion(ssGross, provisional(), 0, fs);
     if (Math.abs(newSSTaxable - ssTaxable) > 1) {
       ssTaxable = newSSTaxable;
-      taxInputs = buildTaxInputs(scenario, partsNow(), state, age, spouseAge);
+      taxInputs = buildTaxInputs(scenario, fs, partsNow(), state, taxAge, taxSpouseAge);
       taxResult = interpret(rules, taxInputs);
-      aca = acaFor(taxResult.magi);
+      aca = acaFor(acaMagi());
     }
+
+    // Cash left after spending, taxes and premiums (surplus wages, benefits,
+    // unspent RMDs) is saved to the taxable account.
+    const cash = wages + pension + ssGross + rmd + rental + wd.taxable + wd.taxDeferred + wd.taxFree;
+    const surplus = Math.max(0, cash - spendingNeeded - taxResult.totalTax - irmaa.totalAnnual - aca.netPremium);
+    workingBal.taxable += surplus;
+    workingBal.basis += surplus;
 
     // ── Apply growth at year-end ──────────────────────────────────────────────
     const r = overrideReturns ?? {
@@ -308,7 +410,7 @@ export function simulateYear(
       inflationFactor,
     };
 
-    return { ys, marginalRate: taxResult.marginalRate, taxableIncome: taxResult.taxableIncome, magi: taxResult.magi };
+    return { ys, marginalRate: taxResult.marginalRate, taxableIncome: taxResult.taxableIncome, magi: taxResult.magi, acaMagi: acaMagi() };
   }
 
   let result = computeYear(conversion);
@@ -334,15 +436,15 @@ export function simulateYear(
     const avoidACA = scenario.strategy.avoidACACliff !== false;
     if (avoidACA && acaPremium > 0 && !(scenario.acaEnhancedSubsidies ?? false) && conversion > 0) {
       const cliff = fplFor(householdSize, year, blendRate) * 4;
-      for (let i = 0; i < 3 && conversion > 0 && result.magi > cliff; i++) {
-        if (i === 0 && computeYear(0).magi > cliff) break; // already over without converting
-        conversion = Math.max(0, conversion - (result.magi - cliff));
+      for (let i = 0; i < 3 && conversion > 0 && result.acaMagi > cliff; i++) {
+        if (i === 0 && computeYear(0).acaMagi > cliff) break; // already over without converting
+        conversion = Math.max(0, conversion - (result.acaMagi - cliff));
         result = computeYear(conversion);
       }
     }
     const avoidIRMAA = (scenario.strategy as { avoidIRMAA?: boolean }).avoidIRMAA !== false;
     if (avoidIRMAA && scenario.includeIRMAA && conversion > 0) {
-      const medicareWithin2Years = age + 2 >= 65 || (spouseAge != null && spouseAge + 2 >= 65);
+      const medicareWithin2Years = taxAge + 2 >= 65 || (taxSpouseAge != null && taxSpouseAge + 2 >= 65);
       if (medicareWithin2Years) {
         const tier0Ceiling = irmaaNoSurchargeCeiling(fs, year + 2, blendRate);
         if (tier0Ceiling != null && result.magi > tier0Ceiling) {

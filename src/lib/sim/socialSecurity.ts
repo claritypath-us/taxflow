@@ -25,35 +25,149 @@ export function taxableSSPortion(
   return Math.min(0.85 * ssGross, 0.85 * (provisional - t2) + tier1Portion);
 }
 
-// Reduce SS by early-claim factor or boost by delayed-credit factor.
-// Simple linear approximation around FRA = 67.
-// Real rules: 5/9% per month for first 36 mo early, 5/12% for additional; 8%/yr after FRA up to 70.
-const FRA = 67;
-export function ssAtClaimAge(monthlyAtFRA: number, claimAge: number): number {
-  if (claimAge < 62) return 0;
-  if (claimAge >= 70) claimAge = 70;
-  if (claimAge === FRA) return monthlyAtFRA;
-  if (claimAge < FRA) {
-    const monthsEarly = (FRA - claimAge) * 12;
-    const first36 = Math.min(monthsEarly, 36);
-    const rest = Math.max(0, monthsEarly - 36);
-    const reduction = first36 * (5 / 9 / 100) + rest * (5 / 12 / 100);
-    return monthlyAtFRA * Math.max(0, 1 - reduction);
-  }
-  // delayed retirement credits: 8% per year (2/3 of 1% per month)
-  const monthsLate = (claimAge - FRA) * 12;
-  return monthlyAtFRA * (1 + monthsLate * (2 / 3 / 100));
+/** Annual earnings-test exempt amount below full retirement age, 2026 (SSA). */
+export const EARNINGS_TEST_LIMIT_2026 = 24480;
+
+/**
+ * Full retirement age in (fractional) years for a birth year.
+ * @param birthYear Calendar birth year.
+ * @returns 65 to 67.
+ */
+export function fraFor(birthYear: number): number {
+  if (birthYear <= 1937) return 65;
+  if (birthYear <= 1942) return 65 + (birthYear - 1937) / 6;
+  if (birthYear <= 1954) return 66;
+  if (birthYear <= 1959) return 66 + (birthYear - 1954) / 6;
+  return 67;
 }
 
+/**
+ * Monthly benefit after the early-claim reduction or delayed-retirement credit.
+ * Reduction is 5/9% a month for the first 36 months early and 5/12% beyond;
+ * credit is 2/3% a month after full retirement age, up to 70.
+ * @param monthlyAtFRA Benefit at full retirement age.
+ * @param claimAge Claim age; below 62 pays nothing.
+ * @param fra Full retirement age.
+ * @returns Monthly benefit.
+ */
+export function ssAtClaimAge(monthlyAtFRA: number, claimAge: number, fra = 67): number {
+  if (claimAge < 62) return 0;
+  const age = Math.min(claimAge, 70);
+  const months = (age - fra) * 12;
+  if (months >= 0) return monthlyAtFRA * (1 + months * (2 / 3 / 100));
+  const early = -months;
+  const reduction = Math.min(early, 36) * (5 / 9 / 100) + Math.max(0, early - 36) * (5 / 12 / 100);
+  return monthlyAtFRA * Math.max(0, 1 - reduction);
+}
+
+/**
+ * Full retirement age in words.
+ * @param fra Fractional years.
+ * @returns e.g. "67" or "66 and 6 months".
+ */
+export function fraLabel(fra: number): string {
+  const months = Math.round(fra * 12);
+  return months % 12 ? `${Math.floor(months / 12)} and ${months % 12} months` : `${months / 12}`;
+}
+
+/** One person's Social Security record and claim choice. */
+export interface ClaimRecord {
+  /** Own benefit at full retirement age (monthly, today's dollars). */
+  pia: number;
+  claimAge: number;
+  fra: number;
+}
+
+/**
+ * Monthly spousal top-up on a partner's record: half the partner's
+ * full-retirement-age benefit, less the person's own. Delayed credits on the
+ * person's own benefit count against it, and waiting past full retirement age
+ * adds nothing. Starting early reduces it by 25/36% a month for 36 months and
+ * 5/12% beyond.
+ * @param own The person receiving the top-up.
+ * @param partnerPia Partner's benefit at full retirement age.
+ * @param startAge Receiver's age when the top-up starts: the later of their own claim and the partner's.
+ * @returns Monthly top-up in today's dollars, 0 if their own benefit is larger.
+ */
+export function spousalTopUp(own: ClaimRecord, partnerPia: number, startAge: number): number {
+  if (startAge < 62) return 0;
+  const excess = Math.max(0, 0.5 * partnerPia - Math.max(own.pia, ssAtClaimAge(own.pia, own.claimAge, own.fra)));
+  const early = Math.max(0, (own.fra - startAge) * 12);
+  const reduction = Math.min(early, 36) * (25 / 36 / 100) + Math.max(0, early - 36) * (5 / 12 / 100);
+  return excess * (1 - reduction);
+}
+
+/**
+ * Age at which a person's spousal top-up can start: nothing is paid until both
+ * partners have claimed.
+ * @param ownClaim Receiver's claim age.
+ * @param partnerClaim Partner's claim age.
+ * @param ownAge Receiver's age today.
+ * @param partnerAge Partner's age today.
+ * @returns Receiver's age at the start.
+ */
+export function spousalStartAge(ownClaim: number, partnerClaim: number, ownAge: number, partnerAge: number): number {
+  return Math.max(ownClaim, partnerClaim - partnerAge + ownAge);
+}
+
+/**
+ * Monthly survivor benefit a spouse at full retirement age could receive from
+ * this worker's record: the worker's own benefit, but at least 82.5% of the
+ * full-retirement-age amount.
+ * @param monthlyAtFRA Worker's benefit at full retirement age.
+ * @param claimAge Worker's claim age.
+ * @param fra Worker's full retirement age.
+ * @returns Monthly survivor benefit in the same dollars as the input.
+ */
+export function survivorBenefit(monthlyAtFRA: number, claimAge: number, fra = 67): number {
+  return Math.max(ssAtClaimAge(monthlyAtFRA, claimAge, fra), 0.825 * monthlyAtFRA);
+}
+
+/** Youngest age a survivor benefit can be paid (ignoring disability and child-in-care). */
+export const SURVIVOR_MIN_AGE = 60;
+
+/**
+ * Monthly survivor benefit actually payable to a widow or widower. It starts
+ * from the deceased's full-retirement-age amount (plus any delayed credits they
+ * earned), is reduced up to 28.5% when the survivor takes it before their own
+ * survivor full retirement age, and, if the deceased claimed early, is limited
+ * to their reduced benefit but not below 82.5% of the full amount.
+ * @param deceased Record of the person who died; `claimAge` is their planned claim.
+ * @param ageAtDeath Their age in the year they died.
+ * @param survivorAge Survivor's age when the benefit starts.
+ * @param survivorFra Survivor's full retirement age for survivor benefits.
+ * @returns Monthly amount in today's dollars; 0 before age 60.
+ */
+export function survivorPayable(deceased: ClaimRecord, ageAtDeath: number, survivorAge: number, survivorFra = 67): number {
+  if (survivorAge < SURVIVOR_MIN_AGE) return 0;
+  const claimed = deceased.claimAge <= ageAtDeath;
+  // Unclaimed at death: delayed credits accrue only up to the death.
+  const actual = ssAtClaimAge(deceased.pia, claimed ? deceased.claimAge : Math.max(deceased.fra, Math.min(70, ageAtDeath)), deceased.fra);
+  const full = Math.max(deceased.pia, actual);
+  const earlyShare = Math.max(0, survivorFra - survivorAge) / (survivorFra - SURVIVOR_MIN_AGE);
+  const aged = full * (1 - 0.285 * earlyShare);
+  return actual < deceased.pia ? Math.min(aged, Math.max(actual, 0.825 * deceased.pia)) : aged;
+}
+
+/**
+ * Gross annual benefit for one simulated year.
+ * @param monthlyAtFRA Benefit at full retirement age in today's dollars.
+ * @param claimAge Claim age.
+ * @param age Age this year.
+ * @param yearsSinceBase Years from today, for the cost-of-living adjustment.
+ * @param ssCOLA Annual cost-of-living adjustment.
+ * @param fra Full retirement age.
+ * @returns Annual benefit in that year's dollars.
+ */
 export function annualSSForYear(
   monthlyAtFRA: number,
   claimAge: number,
   age: number,
   yearsSinceBase: number,
   ssCOLA: number,
+  fra = 67,
 ): number {
   if (age < claimAge) return 0;
-  const monthly = ssAtClaimAge(monthlyAtFRA, claimAge);
-  // COLA compounds from the year of claiming forward. Simplification: compound from base year.
-  return monthly * 12 * Math.pow(1 + ssCOLA, yearsSinceBase);
+  // Simplification: the cost-of-living adjustment compounds from today.
+  return ssAtClaimAge(monthlyAtFRA, claimAge, fra) * 12 * Math.pow(1 + ssCOLA, yearsSinceBase);
 }

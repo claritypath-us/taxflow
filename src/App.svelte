@@ -11,6 +11,7 @@
   import TaxTab from './lib/components/tabs/TaxTab.svelte';
   import RothTab from './lib/components/tabs/RothTab.svelte';
   import PortfolioTab from './lib/components/tabs/PortfolioTab.svelte';
+  import SocialSecurityTab from './lib/components/tabs/SocialSecurityTab.svelte';
   import InstallButton from './lib/components/common/InstallButton.svelte';
 
   const FILING: Record<string, string> = {
@@ -35,17 +36,17 @@
         </span>
       </a>
 
-      <nav class="hidden md:flex gap-1 ml-2" aria-label="Main">
+      <nav class="hidden xl:flex gap-1 ml-2" aria-label="Main">
         {#each ROUTES as r (r.id)}
           <a href={`#/${r.id}`} aria-current={$route === r.id ? 'page' : undefined}
-            class="px-4 min-h-11 inline-flex items-center rounded-lg text-sm font-medium {$route === r.id ? 'bg-white text-teal-900' : 'hover:bg-white/15'}">{r.label}</a>
+            class="px-3 min-h-11 inline-flex items-center whitespace-nowrap rounded-lg text-sm font-medium {$route === r.id ? 'bg-white text-teal-900' : 'hover:bg-white/15'}">{r.label}</a>
         {/each}
       </nav>
 
       <div class="flex-1"></div>
       {#if $profilesReady && $hasActive}
         <label class="sr-only" for="hdr-profile">Active profile</label>
-        <select id="hdr-profile" class="bg-white/15 text-white border border-white/30 rounded-lg px-2 max-w-40 md:max-w-60 text-sm"
+        <select id="hdr-profile" class="bg-white/15 text-white border border-white/30 rounded-lg px-2 min-w-0 max-w-40 md:max-w-60 text-sm"
           value={$activeProfile.id} onchange={(e) => e.currentTarget.value === '' ? closeProfile() : switchProfile(e.currentTarget.value)}>
           {#each $profileList as p (p.id)}<option class="text-slate-900" value={p.id}>{p.name}</option>{/each}
           <option class="text-slate-900" value="">Close profile…</option>
@@ -68,7 +69,7 @@
     {/if}
   </header>
 
-  <main class="flex-1 max-w-6xl w-full mx-auto px-3 md:px-4 py-4 pb-28 md:pb-8">
+  <main class="flex-1 max-w-6xl w-full mx-auto px-3 md:px-4 py-4 pb-28 xl:pb-8">
     {#if $rulesError}
       <div class="card border-red-300 bg-red-50 text-red-800" role="alert">Failed to load tax rules: {$rulesError}</div>
     {:else if !$profilesReady}
@@ -81,6 +82,8 @@
       <NeedProfile />
     {:else if $route === 'returns'}
       <TaxTab />
+    {:else if $route === 'social-security'}
+      <SocialSecurityTab />
     {:else if $route === 'roth'}
       <RothTab />
     {:else}
@@ -96,7 +99,7 @@
     </footer>
   </main>
 
-  <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 grid grid-cols-4 z-40 pb-[env(safe-area-inset-bottom)] no-print" aria-label="Main">
+  <nav class="xl:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 grid grid-cols-5 z-40 pb-[env(safe-area-inset-bottom)] no-print" aria-label="Main">
     {#each ROUTES as r (r.id)}
       <a href={`#/${r.id}`} aria-current={$route === r.id ? 'page' : undefined}
         class="flex flex-col items-center justify-center min-h-14 text-xs {$route === r.id ? 'text-teal-800 font-semibold bg-teal-50' : 'text-slate-600'}">
