@@ -9,6 +9,7 @@
   import { coupleBenefit, isCouple, type ClaimAssumptions, type ClaimPair, type HouseholdHealth } from '../../sim/claimAnalysis';
   import { spousalStartAge, ssAtClaimAge } from '../../sim/socialSecurity';
   import type { PairInput, PairOutput } from '../../sim/claimPairs.worker';
+  import UpsideCard from './UpsideCard.svelte';
   import { usd, usdShort } from './format';
 
   interface Props {
@@ -141,3 +142,7 @@
     </p>
   {/if}
 </div>
+
+{#if shown}
+  <UpsideCard {scenario} {rules} {assumptions} {startYear} claimAge={shown.claimAge} spouseClaimAge={shown.spouseClaimAge} />
+{/if}

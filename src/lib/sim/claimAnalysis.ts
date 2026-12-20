@@ -322,3 +322,68 @@ export function analyzePairs(
     return (result?.options ?? []).map(o => ({ claimAge: o.claimAge, spouseClaimAge, expectedWealth: o.expectedWealth }));
   });
 }
+
+/** Savings at one age, for a claim choice and for waiting until 70. */
+export interface UpsideRow {
+  age: number;
+  /** Savings if you claim at the chosen ages, today's dollars. */
+  chosen: number;
+  /** Savings if both wait until 70. */
+  waiting: number;
+}
+
+/** What claiming earlier leaves invested. */
+export interface Upside {
+  rows: UpsideRow[];
+  /** Social Security collected before you turn 70 under the chosen ages. */
+  collectedBefore70: number;
+  /** First age at which waiting has more in savings; null if it never does by 100. */
+  caughtUpAge: number | null;
+}
+
+/** Ages at which the two savings balances are compared. */
+const UPSIDE_AGES = [70, 75, 80, 85, 90, 95];
+
+/**
+ * Savings over time when benefits start at the chosen ages, against both
+ * waiting until 70. Spending is the same, so whatever Social Security covers is
+ * not withdrawn and keeps growing. Assumes both partners stay alive and earn the
+ * expected returns. Unfunded spending counts against the balance.
+ * @param base Scenario derived from the profile.
+ * @param rules Tax rules.
+ * @param a Assumptions.
+ * @param claimAge Your claim age.
+ * @param spouseClaimAge Spouse's claim age; ignored when unmarried.
+ * @param startYear Calendar year of the current ages.
+ * @returns Balances at milestone ages and the catch-up age.
+ */
+export function claimUpside(
+  base: ScenarioInputs,
+  rules: TaxRules,
+  a: ClaimAssumptions,
+  claimAge: number,
+  spouseClaimAge: number,
+  startYear: number,
+): Upside {
+  const run = (mine: number, theirs: number): ClaimYear[] => {
+    const s = isCouple(base) ? { ...base, spouseSSClaimAge: theirs } : base;
+    return toClaimYears(simulatePath(claimScenario(s, a, mine, 100), rules, { startYear }).years, a.heirTaxRate);
+  };
+  const net = (years: ClaimYear[]): number[] => {
+    let short = 0;
+    return years.map(y => y.savings - (short += y.shortfall));
+  };
+  const early = run(claimAge, spouseClaimAge);
+  const late = run(70, 70);
+  const chosen = net(early);
+  const waiting = net(late);
+  const behind = early.findIndex((y, i) => y.age >= 62 && waiting[i] - chosen[i] > 1);
+  return {
+    rows: UPSIDE_AGES.flatMap(age => {
+      const i = early.findIndex(y => y.age === age);
+      return i < 0 ? [] : [{ age, chosen: chosen[i], waiting: waiting[i] }];
+    }),
+    collectedBefore70: early.filter(y => y.age < 70).reduce((s, y) => s + y.socialSecurity, 0),
+    caughtUpAge: behind < 0 ? null : early[behind].age,
+  };
+}

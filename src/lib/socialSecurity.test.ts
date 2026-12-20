@@ -4,7 +4,7 @@ import yaml from 'js-yaml';
 import type { TaxRules } from './tax-core/types/taxRules';
 import { fraFor, spousalStartAge, spousalTopUp, ssAtClaimAge, survivorBenefit, survivorPayable } from './sim/socialSecurity';
 import { longevity } from './sim/longevity';
-import { analyzeClaims, analyzePairs, claimAges, coupleBenefit, type ClaimAssumptions } from './sim/claimAnalysis';
+import { analyzeClaims, analyzePairs, claimAges, claimUpside, coupleBenefit, type ClaimAssumptions } from './sim/claimAnalysis';
 import { simulatePath } from './sim/simulatePath';
 import { profileFromTemplate } from './profile/fixtures';
 import { profileToScenario } from './profile/adapters';
@@ -214,5 +214,21 @@ describe('death of a spouse', () => {
       return value(70) - value(62);
     };
     expect(lead('above')).toBeGreaterThan(lead('below'));
+  });
+});
+
+describe('upside of claiming early', () => {
+  it('keeps more invested at first, until the bigger late checks catch up', () => {
+    const u = claimUpside(profileToScenario(retiree()), rules, assumptions, 62, 0, 2026);
+    const at70 = u.rows.find(r => r.age === 70)!;
+    expect(at70.chosen).toBeGreaterThan(at70.waiting + 100000);
+    expect(u.collectedBefore70).toBeCloseTo(8 * 2100 * 12, -4);
+    expect(u.caughtUpAge).toBeGreaterThan(75);
+  });
+
+  it('shows no difference for waiting until 70 itself', () => {
+    const u = claimUpside(profileToScenario(retiree()), rules, assumptions, 70, 0, 2026);
+    expect(u.rows.every(r => r.chosen === r.waiting)).toBe(true);
+    expect(u.caughtUpAge).toBeNull();
   });
 });

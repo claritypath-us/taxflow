@@ -8,7 +8,7 @@ One private tax profile that drives four optimizers. **Not a tax-filing app.**
 |---|---|---|
 | Tax profile | Household, income, accounts, deductions, health insurance, assumptions. Multiple saved profiles. | the inputs of all three apps |
 | Tax returns | This year's tax: opportunities, what-ifs, state comparison, ACA cliff | `tax-talaivaa` |
-| Social Security | Claim age 62–70 for you and a spouse (working or not), against both life expectancies, survivor benefits, spending, markets, taxes and RMDs | — |
+| Social Security | Grid of claim ages for you and a spouse (working or not), and the savings upside of claiming early | — |
 | Roth conversions | Multi-year conversion plan with RMD, IRMAA, ACA, Monte Carlo | `roth-talaivaa` |
 | Portfolio | Efficient frontier with tax-drag adjusted returns | `ef-talaivaa` |
 
