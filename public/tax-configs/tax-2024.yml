@@ -156,6 +156,9 @@ federal:
         - iso_options_exercised
         - has_amt_preference_items
 
+  self_employment:
+    ss_wage_base: 168600
+
 levers:
   - id: filing_status
     label: Filing Status
@@ -364,7 +367,7 @@ levers:
       Adds state income tax to your total liability. New York uses progressive
       brackets (4%–8.82%); California uses progressive brackets (1%–13.3%);
       New Jersey uses progressive brackets (1.4%–10.75%); Georgia uses a flat
-      5.49% rate for 2024; Illinois uses a flat 4.95% rate; Texas and Florida
+      5.39% rate for 2024; Illinois uses a flat 4.95% rate; Texas and Florida
       have no state income tax. Select "none" for states not modeled. NYC
       residents should also enable the NYC toggle below for the city surcharge.
 
@@ -489,7 +492,7 @@ states:
       tiers:
         - {min_age: 62, amount_per_person: 35000}
         - {min_age: 65, amount_per_person: 65000}
-    flat_rate: 0.0549
+    flat_rate: 0.0539 # HB 1015 (2024)
 
   IL:
     note: "Illinois 2024 flat income tax rate — source: IL Income Tax Act (35 ILCS 5/201)"

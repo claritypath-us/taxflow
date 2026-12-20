@@ -1,20 +1,11 @@
 import { derived, writable } from 'svelte/store';
-import { rulesStore } from './rules';
-import { scenarioStore } from './scenario';
-import { simulatePath } from '../sim/simulatePath';
+import { comparisonStore } from './comparison';
 import type { SimulationPath } from '../types/path';
 
-export const pathStore = derived(
-  [rulesStore, scenarioStore],
-  ([$rules, $scenario]): SimulationPath | null => {
-    if (!$rules) return null;
-    try {
-      return simulatePath($scenario, $rules);
-    } catch (e) {
-      console.error('simulatePath failed:', e);
-      return null;
-    }
-  },
-);
+/**
+ * The plan with the chosen conversion strategy. It is the comparison's
+ * with-strategy arm, so the same path is not simulated twice.
+ */
+export const pathStore = derived(comparisonStore, ($c): SimulationPath | null => $c?.withStrategy ?? null);
 
 export const displayModeStore = writable<'real' | 'nominal'>('real');

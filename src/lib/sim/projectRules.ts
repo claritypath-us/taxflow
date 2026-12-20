@@ -3,9 +3,9 @@ import type { TaxLawMode } from '../types/scenario';
 
 // Project a TaxRules object forward in time:
 //  - freeze-current: inflate bracket floors/ceilings + standard deduction by inflationRate
-//  - tcja-sunset: same as freeze-current through year 2025; in 2026+, switch ordinary brackets
-//    to the pre-TCJA rate schedule (10/15/25/28/33/35/39.6) and roughly halve the standard
-//    deduction. Capital gains, NIIT, IRA limits, credits, and state rules stay as-is for
+//  - tcja-sunset: a higher-tax stress case. OBBBA made the TCJA brackets permanent, so this
+//    no longer matches current law: from 2026 it swaps in the pre-2018 rate schedule
+//    (10/15/25/28/33/35/39.6) and standard deduction, indexed from 2017. Capital gains, NIIT, IRA limits, credits, and state rules stay as-is for
 //    Phase 1 (TCJA-era CG brackets are mostly indexed and were already in place pre-TCJA).
 //
 // `baseYear` is the rules' published tax_year (e.g. 2025). `targetYear` is the year we want.
@@ -108,11 +108,16 @@ export function projectRules(
     inflateBrackets(bs, Math.pow(1 + inflationRate, Math.max(0, targetYear - baseYear))),
   );
 
+  // The age-65 add-on is indexed; OBBBA's $6,000 senior deduction is not.
+  const baseFactor = Math.pow(1 + inflationRate, Math.max(0, targetYear - baseYear));
+  const projectedSenior = inflateByFs(base.federal.senior_bonus, sb => ({ ...sb, amount: Math.round(sb.amount * baseFactor) }));
+
   return {
     ...base,
     meta: { ...base.meta, tax_year: targetYear },
     federal: {
       ...base.federal,
+      senior_bonus: projectedSenior,
       standard_deduction: projectedStdDed,
       brackets: projectedBrackets,
       capital_gains: projectedCG,

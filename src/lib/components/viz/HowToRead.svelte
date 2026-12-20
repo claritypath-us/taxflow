@@ -15,7 +15,9 @@
     <span class="lbl">How to read this</span>
     {#if c}
       <span class="verdict" class:good={worthIt} class:bad={c.delta.endingTotalBalanceReal < 0 && c.delta.lifetimeTaxNPV > 0}>
-        {#if worthIt && paysMoreTax}
+        {#if c.withStrategy.totalConverted <= 0}
+          No conversions in this plan
+        {:else if worthIt && paysMoreTax}
           ✓ Pays more tax now, ends up richer — worth it
         {:else if worthIt && !paysMoreTax}
           ✓ Less tax AND more wealth — clear win

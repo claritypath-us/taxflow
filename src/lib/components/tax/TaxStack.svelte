@@ -60,9 +60,12 @@
       .on('mouseout', hideTip);
 
     // Bracket segments
-    let cursor = result.taxableIncome;
+    // Ordinary brackets fill from zero; preferential income stacks above them.
+    let cursor = result.ordinaryTaxableIncome;
+    const n = result.federalBracketBreakdown.length;
     const brackets = [...result.federalBracketBreakdown].reverse();
-    brackets.forEach((b, i) => {
+    brackets.forEach((b, j) => {
+      const i = n - 1 - j; // colour by bracket position, lowest bracket = first colour
       const segH = (b.income / gross) * innerH;
       const y = yScale(cursor);
       g.append('rect')
@@ -91,7 +94,6 @@
 
     // ── State bar ────────────────────────────────────────────────────────────
     const stateX = (3 * innerW) / 4 - barW / 2;
-    const stateH = (result.stateTax / gross) * innerH;
     const stateTaxH = ((result.stateTax + result.subJurisdictionTax) / gross) * innerH;
 
     g.append('rect')

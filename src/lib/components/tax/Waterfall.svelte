@@ -25,29 +25,24 @@
 
     steps.push({ label: 'Gross Income', value: result.grossIncome, cumulative: result.grossIncome, isDeduction: false });
 
-    // IRA deduction
-    if (result.deductionBreakdown.ira && result.deductionBreakdown.ira > 0) {
-      running -= result.deductionBreakdown.ira;
-      steps.push({ label: 'IRA Deduction', value: -result.deductionBreakdown.ira, cumulative: running, isDeduction: true });
-    }
+    const bd = result.deductionBreakdown;
+    const sub = (label: string, amount: number): void => {
+      if (amount <= 0) return;
+      running -= amount;
+      steps.push({ label, value: -amount, cumulative: running, isDeduction: true });
+    };
 
+    // Above-the-line adjustments: 401(k), HSA, IRA, ½ SE tax, SE health insurance.
+    sub('Pre-tax adj.', bd.above_the_line ?? 0);
+
+    const belowLine = result.deductionAmount - (bd.above_the_line ?? 0);
     if (result.deductionType === 'itemized') {
-      const bd = result.deductionBreakdown;
-      if ((bd.salt_cap_applied ?? 0) > 0) {
-        running -= bd.salt_cap_applied!;
-        steps.push({ label: 'SALT (capped)', value: -(bd.salt_cap_applied!), cumulative: running, isDeduction: true });
-      }
-      if ((bd.mortgage_interest ?? 0) > 0) {
-        running -= bd.mortgage_interest!;
-        steps.push({ label: 'Mortgage Int.', value: -(bd.mortgage_interest!), cumulative: running, isDeduction: true });
-      }
-      if ((bd.charity ?? 0) > 0) {
-        running -= bd.charity!;
-        steps.push({ label: 'Charity', value: -(bd.charity!), cumulative: running, isDeduction: true });
-      }
+      sub('SALT (capped)', bd.salt_cap_applied ?? 0);
+      sub('Mortgage Int.', bd.mortgage_interest ?? 0);
+      sub('Charity', bd.charity ?? 0);
+      sub('Medical', bd.medical ?? 0);
     } else {
-      running = result.grossIncome - (result.deductionBreakdown.ira ?? 0) - (result.deductionAmount - (result.deductionBreakdown.ira ?? 0));
-      steps.push({ label: 'Standard Ded.', value: -(result.deductionAmount - (result.deductionBreakdown.ira ?? 0)), cumulative: running, isDeduction: true });
+      sub('Standard Ded.', belowLine);
     }
 
     steps.push({ label: 'Taxable Income', value: result.taxableIncome, cumulative: result.taxableIncome, isDeduction: false });

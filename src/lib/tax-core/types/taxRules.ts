@@ -13,6 +13,8 @@ export interface Bracket {
 export interface PhaseOut {
   threshold: number;
   rate: number;
+  /** Lowest value the phased-down amount can reach (e.g. the $10,000 SALT floor). Default 0. */
+  floor?: number;
 }
 
 export interface PhaseOutRange {
@@ -33,15 +35,39 @@ export interface TaxMeta {
 
 export type ByFilingStatus<T> = Partial<Record<FilingStatus, T>>;
 
+/** A temporary senior deduction that phases out with income (OBBBA §70103: $6,000, 2025–2028). */
+export interface EnhancedSeniorDeduction {
+  /** Per qualifying person aged 65+. */
+  amount: number;
+  /** MAGI above which the combined deduction is reduced. */
+  phase_out_threshold: number;
+  /** Reduction per dollar of MAGI over the threshold. */
+  phase_out_rate: number;
+  /** Last tax year the deduction exists. */
+  last_year?: number;
+}
+
 export interface SeniorBonus {
+  /** Additional standard deduction per person aged 65+. */
   amount: number;
   phase_out_threshold: number;
   phase_out_rate: number;
+  /** Extra phased deduction on top of `amount`. */
+  enhanced?: EnhancedSeniorDeduction;
+}
+
+/** The SALT cap after a temporary increase ends. */
+export interface SaltReversion {
+  /** Last tax year the higher cap applies. */
+  last_year: number;
+  cap: ByFilingStatus<number>;
 }
 
 export interface SaltRules {
   cap: ByFilingStatus<number>;
+  /** Phases the CAP down by `rate` per dollar of MAGI over `threshold`, not below `floor`. */
   phase_out: ByFilingStatus<PhaseOut>;
+  reverts?: SaltReversion;
 }
 
 export interface MortgageInterestRules {
@@ -84,6 +110,12 @@ export interface AmtWarning {
   trigger_if_any_present: string[];
 }
 
+/** Self-employment (SECA) tax. */
+export interface SelfEmploymentRules {
+  /** Social Security wage base: the 12.4% part stops here (wages count first). */
+  ss_wage_base: number;
+}
+
 export interface FederalRules {
   standard_deduction: ByFilingStatus<number>;
   senior_bonus: ByFilingStatus<SeniorBonus>;
@@ -100,6 +132,7 @@ export interface FederalRules {
   warnings: {
     amt: AmtWarning;
   };
+  self_employment?: SelfEmploymentRules;
 }
 
 // ─── Levers ───────────────────────────────────────────────────────────────────
@@ -185,6 +218,7 @@ export interface DeductionBreakdown {
 export interface TaxResult {
   grossIncome: number;
   agi: number;
+  /** IRMAA MAGI: AGI plus tax-exempt interest. */
   magi: number;
   /** Net capital gain (+) or loss (−) after ST/LT netting, before the $3,000 limit. */
   netCapitalGain: number;
@@ -192,9 +226,11 @@ export interface TaxResult {
   capitalLossDeduction: number;
   /** Net capital loss carried to next year. */
   capitalLossCarryforward: number;
-  /** Social Security received but not taxable; still counts in IRMAA MAGI. */
+  /** Social Security received but not taxable. Not part of IRMAA MAGI. */
   untaxedSocialSecurity: number;
   taxableIncome: number;
+  /** Taxable income taxed at ordinary rates (excludes qualified dividends and long-term gains). */
+  ordinaryTaxableIncome: number;
   taxableSocialSecurity: number;
   stateTaxableIncome: number;
   deductionType: 'standard' | 'itemized';
@@ -214,7 +250,8 @@ export interface TaxResult {
   effectiveFederalRate: number;
   effectiveTotalRate: number;
   marginalRate: number;
-  seTax: number;        // self-employment tax on business income (not in totalTax)
+  /** Self-employment tax on business income (in totalTax and federalOwed, not federalTax). */
+  seTax: number;
   // Withholding vs. liability
   federalWithheld: number;
   stateWithheld: number;

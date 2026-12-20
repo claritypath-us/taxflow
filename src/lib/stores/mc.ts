@@ -6,7 +6,7 @@ import type {
   WorkerOutput,
 } from '../sim/monteCarlo.worker';
 import { rulesStore } from './rules';
-import { scenarioStore } from './scenario';
+import { scenarioStore, startYearStore } from './scenario';
 
 export const mcConfigStore = writable<MonteCarloConfig>(defaultMCConfig());
 export const mcResultStore = writable<MonteCarloResult | null>(null);
@@ -91,7 +91,7 @@ export function runMC(): void {
     if (activeWorker === worker) activeWorker = null;
   };
 
-  const input: WorkerInput = { scenario, rules, mcConfig };
+  const input: WorkerInput = { scenario, rules, mcConfig, startYear: get(startYearStore) };
   worker.postMessage(input);
 }
 

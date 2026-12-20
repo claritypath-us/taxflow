@@ -59,7 +59,7 @@
       <Num label="Start age" kind="int" min={40} max={90} bind:value={() => st.startAge, (v) => patch({ startAge: v })} />
       <Num label="End age" kind="int" min={40} max={90} bind:value={() => st.endAge, (v) => patch({ endAge: v })} />
     </div>
-    <Toggle label="Stay under the first IRMAA tier" bind:checked={() => st.avoidIRMAA !== false, (v) => patch({ avoidIRMAA: v })} help="Keeps conversions from raising Medicare premiums two years later." />
+    <Toggle label="Don't raise the IRMAA tier" bind:checked={() => st.avoidIRMAA !== false, (v) => patch({ avoidIRMAA: v })} help="Keeps conversions from moving you into a higher Medicare surcharge tier two years later. If your other income is already above the first tier, conversions stay within the tier it puts you in." />
   {:else if st.mode === 'fixed-annual'}
     <div class="grid sm:grid-cols-2 gap-3">
       <Num label="Convert per year" bind:value={() => st.amount, (v) => patch({ amount: v })} />

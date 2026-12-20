@@ -8,7 +8,7 @@ import {
 } from './socialSecurity';
 import { projectRules } from './projectRules';
 import { resolveConversion, bracketCeilingFor } from './conversionStrategy';
-import { irmaaSurcharge, irmaaNoSurchargeCeiling } from './irmaa';
+import { irmaaSurcharge, irmaaNoSurchargeCeiling, irmaaTierCeiling } from './irmaa';
 import { blendedInflationRate, expenseInflationFactor } from './inflation';
 
 interface SimContext {
@@ -236,9 +236,15 @@ export function simulateYear(
 
   // ── Conversion (depends on ordinary income BEFORE conversion) ─────────────
   const initialSSTaxable = taxableSSPortion(ssGross, wages + pension + rmd + interest + qualDiv + rental, 0, fs);
-  const stdDed = rules.federal.standard_deduction[fs] ?? 0;
   const ordinaryBeforeConversion = wages + pension + initialSSTaxable + rmd + interest + rental;
-  const taxableIncomeBeforeConversion = Math.max(0, ordinaryBeforeConversion - stdDed);
+  const stateLocalTax = propertyTax + (prev?.stateTax ?? 0.04 * wages);
+  // Size the conversion against this year's real deduction (senior bonus, itemizing). Negative
+  // means deductions are left over, and a conversion uses them up before reaching the brackets.
+  const preConversion = interpret(rules, buildTaxInputs(scenario, fs, {
+    wages, retirementIncome: pension + rmd, taxableSS: initialSSTaxable, interest, qualifiedDividends: qualDiv,
+    rental, realizedGains: 0, stateLocalTax, mortgageInterest: mortgageInt, charity, medical: oopMedical,
+  }, state, taxAge, taxSpouseAge));
+  const taxableIncomeBeforeConversion = ordinaryBeforeConversion - preConversion.deductionAmount;
   let conversion = resolveConversion(
     scenario.strategy,
     taxAge,
@@ -276,7 +282,7 @@ export function simulateYear(
       qualifiedDividends: qualDiv,
       rental,
       realizedGains: realized,
-      stateLocalTax: propertyTax + (prev?.stateTax ?? 0.04 * wages),
+      stateLocalTax,
       mortgageInterest: mortgageInt,
       charity,
       medical: oopMedical,
@@ -376,7 +382,7 @@ export function simulateYear(
       withdrawal: wd,
       realizedGains: realized,
       interestAndDividends: interest + qualDiv,
-      agi: taxResult.grossIncome, // proxy — interpreter doesn't return AGI separately
+      agi: taxResult.agi,
       magi: taxResult.magi,
       taxableIncome: taxResult.taxableIncome,
       federalTax: taxResult.federalTax + (taxResult.surtaxes['niit'] ?? 0),
@@ -395,7 +401,7 @@ export function simulateYear(
       inflationFactor,
     };
 
-    return { ys, marginalRate: taxResult.marginalRate, taxableIncome: taxResult.taxableIncome, magi: taxResult.magi };
+    return { ys, marginalRate: taxResult.marginalRate, ordinaryTaxableIncome: taxResult.ordinaryTaxableIncome, magi: taxResult.magi };
   }
 
   let result = computeYear(conversion);
@@ -410,7 +416,8 @@ export function simulateYear(
     const target = scenario.strategy.targetMarginalRate;
     const ceiling = bracketCeilingFor(rules, fs, target);
     if (ceiling != null && result.marginalRate > target + 1e-9 && conversion > 0) {
-      const spill = result.taxableIncome - ceiling;
+      // Brackets apply to ordinary income; dividends and gains stack above them.
+      const spill = result.ordinaryTaxableIncome - ceiling;
       if (spill > 0) {
         conversion = Math.max(0, conversion - spill);
         result = computeYear(conversion);
@@ -420,10 +427,19 @@ export function simulateYear(
     if (avoidIRMAA && scenario.includeIRMAA && conversion > 0) {
       const medicareWithin2Years = taxAge + 2 >= 65 || (taxSpouseAge != null && taxSpouseAge + 2 >= 65);
       if (medicareWithin2Years) {
+        // Stay in the tier this year's income lands in without a conversion. When that is
+        // already above the first tier, zeroing the conversion would avoid nothing.
         const tier0Ceiling = irmaaNoSurchargeCeiling(fs, year + 2, blendRate);
         if (tier0Ceiling != null && result.magi > tier0Ceiling) {
-          conversion = Math.max(0, conversion - (result.magi - tier0Ceiling));
-          result = computeYear(conversion);
+          const baseMagi = computeYear(0).magi;
+          const ceiling = irmaaTierCeiling(baseMagi, fs, year + 2, blendRate);
+          // MAGI rises faster than the conversion when its tax is paid by selling
+          // appreciated shares, so step along the measured slope (secant), not 1:1.
+          for (let step = 0; step < 4 && ceiling != null && result.magi > ceiling && conversion > 0; step++) {
+            const slope = Math.max(1, (result.magi - baseMagi) / conversion);
+            conversion = Math.max(0, conversion - (result.magi - ceiling) / slope);
+            result = computeYear(conversion);
+          }
         }
       }
     }

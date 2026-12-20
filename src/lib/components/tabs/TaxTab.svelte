@@ -48,7 +48,7 @@
           <dd class="text-2xl font-semibold tabular-nums {trueMr > r.marginalRate + 0.05 ? 'text-red-700' : ''}">{pct(trueMr, 0)}</dd>
         </div>
         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">AGI / MAGI</dt><dd class="text-lg font-semibold tabular-nums">{usd(r.agi)} / {usd(r.magi)}</dd></div>
-        <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">Federal / state</dt><dd class="text-lg font-semibold tabular-nums">{usd(r.federalTax + (r.surtaxes['niit'] ?? 0))} / {usd(r.stateTax + r.subJurisdictionTax)}</dd></div>
+        <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">{r.seTax > 0 ? 'Federal (incl. SE tax) / state' : 'Federal / state'}</dt><dd class="text-lg font-semibold tabular-nums">{usd(r.federalTax + (r.surtaxes['niit'] ?? 0) + r.seTax)} / {usd(r.stateTax + r.subJurisdictionTax)}</dd></div>
         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">Deduction</dt><dd class="text-lg font-semibold">{r.deductionType === 'itemized' ? 'Itemized' : 'Standard'} · {usd(r.deductionAmount)}</dd></div>
         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">{r.federalOwed >= 0 ? 'Owed (fed)' : 'Refund (fed)'}</dt><dd class="text-lg font-semibold tabular-nums">{usd(Math.abs(r.federalOwed))}</dd></div>
       </dl>
@@ -57,7 +57,7 @@
 
     <details class="card">
       <summary class="h-section cursor-pointer flex items-center justify-between">MAGI build-up <span class="text-sm font-normal text-slate-500">{usd(r.magi)}</span></summary>
-      <p class="text-sm text-slate-600 mt-2">MAGI for Medicare IRMAA = AGI + tax-exempt interest + untaxed Social Security. Compare each bucket with your own worksheet.</p>
+      <p class="text-sm text-slate-600 mt-2">MAGI for Medicare IRMAA = AGI + tax-exempt interest. Untaxed Social Security is not included. Compare each bucket with your own worksheet.</p>
       <table class="w-full text-sm mt-3">
         <tbody>
           {#each magiLines as ln (ln.label)}

@@ -1,6 +1,6 @@
 import { derived, get, type Readable } from 'svelte/store';
 import { activeProfile } from './profiles';
-import { profileToScenario } from '../profile/adapters';
+import { planStartYear, profileToScenario } from '../profile/adapters';
 import type { ScenarioInputs } from '../types/scenario';
 
 const derivedScenario = derived(activeProfile, p => profileToScenario(p));
@@ -26,3 +26,6 @@ export const scenarioStore: Readable<ScenarioInputs> & {
     activeProfile.update(p => ({ ...p, plans: { ...p.plans, rothStrategy: s.strategy } }));
   },
 };
+
+/** Calendar year the plan starts in: the profile's tax year, which its ages are measured from. */
+export const startYearStore: Readable<number> = derived(activeProfile, p => planStartYear(p));

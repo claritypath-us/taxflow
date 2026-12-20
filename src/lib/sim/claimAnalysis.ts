@@ -371,7 +371,9 @@ export function claimUpside(
     return years.map(y => y.savings - (short += y.shortfall));
   };
   const early = run(claimAge, spouseClaimAge);
-  const late = run(70, 70);
+  // A spouse who has already claimed keeps that claim age in the "wait" comparison.
+  const spouseAlreadyClaimed = base.spouseSSClaimAge < base.spouseAge;
+  const late = run(70, spouseAlreadyClaimed ? base.spouseSSClaimAge : 70);
   const chosen = net(early);
   const waiting = net(late);
   const behind = early.findIndex((y, i) => y.age >= 62 && waiting[i] - chosen[i] > 1);

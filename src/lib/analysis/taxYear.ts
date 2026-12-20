@@ -100,7 +100,6 @@ export function magiBreakdown(a: YearAnalysis): MagiLine[] {
     { label: 'Above-the-line adjustments (401k, HSA, IRA, SE health, ½ SE tax)', amount: -(r.deductionBreakdown.above_the_line ?? 0), kind: 'sub' },
     { label: 'Adjusted gross income (AGI)', amount: r.agi, kind: 'total' },
     { label: 'Tax-exempt interest', amount: n('tax_exempt_interest'), kind: 'add' },
-    { label: 'Untaxed Social Security', amount: r.untaxedSocialSecurity, kind: 'add' },
     { label: 'MAGI (Medicare IRMAA)', amount: r.magi, kind: 'total' },
   ];
   return lines;
@@ -121,11 +120,16 @@ export interface StateRow {
  * @returns Rows sorted from lowest to highest state tax.
  */
 export function compareStates(p: TaxProfile, rules: TaxRules): StateRow[] {
-  const current = analyzeYear(p, rules).result.stateTax + analyzeYear(p, rules).result.subJurisdictionTax;
+  const levers = profileToTaxLevers(p);
+  const here = p.household.state;
+  const base = interpret(rules, levers);
+  const current = base.stateTax + base.subJurisdictionTax;
   return Object.keys(rules.states)
     .map(code => {
-      const r = interpret(rules, { ...profileToTaxLevers(p), state: code, sub_jurisdiction: 'none' });
-      const tax = r.stateTax;
+      // The current state keeps its local tax (e.g. NYC) so its row matches the total above.
+      const tax = code === here
+        ? current
+        : interpret(rules, { ...levers, state: code, sub_jurisdiction: 'none' }).stateTax;
       return { code, note: rules.states[code].note ?? '', tax, savingVsCurrent: current - tax };
     })
     .sort((a, b) => a.tax - b.tax);

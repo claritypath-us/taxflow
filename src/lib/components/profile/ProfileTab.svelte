@@ -34,7 +34,7 @@
   ];
   const LAW = [
     { value: 'freeze-current', label: 'Current law continues (brackets indexed)' },
-    { value: 'tcja-sunset', label: 'TCJA-style brackets sunset in 2026' },
+    { value: 'tcja-sunset', label: 'Higher taxes: pre-2018 brackets from 2026' },
   ];
   const ORDERS: Array<{ value: string; label: string; order: AccountType[] }> = [
     { value: 'a', label: 'Taxable → Pre-tax → Roth', order: ['taxable', 'taxDeferred', 'taxFree'] },
@@ -121,7 +121,7 @@
       <Num label="Realized long-term losses" bind:value={$activeProfile.income.longTermLosses} help="Enter as a positive number. Include any prior-year long-term carryforward." />
       <Num label="Net rental / royalty income" bind:value={$activeProfile.income.rental} />
       <Num label="Tax-exempt (muni) interest" bind:value={$activeProfile.income.taxExemptInterest} help="Not taxed, but counts toward MAGI and Social Security." />
-      <Num label="Social Security received (gross)" bind:value={$activeProfile.income.socialSecurityReceived} help="Taxable part is computed; the untaxed part still counts toward IRMAA MAGI." />
+      <Num label="Social Security received (gross)" bind:value={$activeProfile.income.socialSecurityReceived} help="The taxable part is computed. The untaxed part does not count toward IRMAA MAGI." />
       <Num label="Pension / annuity received" bind:value={$activeProfile.income.pension} />
       <Num label="IRA / 401(k) distributions" bind:value={$activeProfile.income.retirementDistributions} help="Taxable amount, excluding Roth conversions." />
       <Num label="Roth conversions this year" bind:value={$activeProfile.income.rothConversionsThisYear} />
@@ -172,7 +172,7 @@
       <Num label="Mortgage interest" bind:value={$activeProfile.deductions.mortgageInterest} />
       <Num label="…ends at your age" kind="int" min={0} max={110} bind:value={$activeProfile.deductions.mortgageEndAge} />
       <Num label="Charitable giving per year" bind:value={$activeProfile.deductions.charity} />
-      <Num label="Out-of-pocket medical" bind:value={$activeProfile.deductions.outOfPocketMedical} help="Deductible above 7.5% of AGI. Premiums are handled in step 6." />
+      <Num label="Out-of-pocket medical" bind:value={$activeProfile.deductions.outOfPocketMedical} help="Deductible above 7.5% of AGI when you itemize. Include health premiums you pay yourself with after-tax money." />
       <Num label="Federal tax withheld / paid" bind:value={$activeProfile.deductions.federalWithheld} />
       <Num label="State tax withheld / paid" bind:value={$activeProfile.deductions.stateWithheld} />
     </Grid>

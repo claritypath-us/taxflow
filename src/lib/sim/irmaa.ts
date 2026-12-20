@@ -35,6 +35,8 @@ export const IRMAA_TIERS_2025: IrmaaTier[] = [
 
 // MFJ uses 2x the single threshold for tiers 0-4, and a hard $750k for top.
 const MFJ_TOP_TIER_THRESHOLD = 750000;
+// Married filing separately (lived with spouse): top tier starts above $394k.
+const MFS_TIER4_CEILING = 394000;
 
 const IRMAA_BASE_YEAR = 2025;
 const MEDICARE_ELIGIBLE_AGE = 65;
@@ -46,9 +48,10 @@ function magiCeilingForFiling(tier: IrmaaTier, fs: FilingStatus): number | null 
     return tier.singleMagiCeiling === 500000 ? MFJ_TOP_TIER_THRESHOLD : tier.singleMagiCeiling * 2;
   }
   if (fs === 'married_filing_separately') {
-    // MFS has only 3 effective tiers in practice; we approximate by using single thresholds.
-    // Real MFS rule: ≤ $106k no surcharge; $106k–$394k tier 4; > $394k tier 5.
-    return tier.singleMagiCeiling;
+    // Spouses who lived together and file separately skip tiers 1–3:
+    // ≤ $106k no surcharge, $106k–$394k tier 4, above $394k tier 5.
+    if (tier.singleMagiCeiling === 500000) return MFS_TIER4_CEILING;
+    return IRMAA_TIERS_2025[0].singleMagiCeiling;
   }
   // single and head_of_household use single thresholds
   return tier.singleMagiCeiling;
@@ -138,4 +141,28 @@ export function irmaaNoSurchargeCeiling(
   if (ceil == null) return null;
   const yearsFromBase = Math.max(0, targetYear - IRMAA_BASE_YEAR);
   return ceil * Math.pow(1 + inflationRate, yearsFromBase);
+}
+
+/**
+ * Projected top of the IRMAA tier that `magi` falls in: the most MAGI can rise
+ * without moving the household to a higher surcharge.
+ * @param magi MAGI to place in a tier.
+ * @param fs Filing status.
+ * @param targetYear Year the surcharge is charged (two years after the MAGI year).
+ * @param inflationRate Annual indexing rate.
+ * @returns Ceiling in dollars, or null in the top (unbounded) tier.
+ */
+export function irmaaTierCeiling(
+  magi: number,
+  fs: FilingStatus,
+  targetYear: number,
+  inflationRate: number,
+): number | null {
+  const factor = Math.pow(1 + inflationRate, Math.max(0, targetYear - IRMAA_BASE_YEAR));
+  for (const t of IRMAA_TIERS_2025) {
+    const ceil = magiCeilingForFiling(t, fs);
+    if (ceil == null) return null;
+    if (magi <= ceil * factor) return ceil * factor;
+  }
+  return null;
 }

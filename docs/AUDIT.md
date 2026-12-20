@@ -30,10 +30,30 @@
 
 ## Known limits in TAXFLOW (planning-grade, not filing-grade)
 - State tax starts from federal taxable income less exclusions; state-specific deductions/credits are not modeled. NJ exclusion is approximated.
-- No AMT computation (warning only), QBI deduction, self-employment tax in totals, credits other than child tax credit, or Medicaid.
+- No AMT computation (warning only), QBI deduction, additional 0.9% Medicare tax, credits other than the (non-refundable) child tax credit, or Medicaid. Self-employment tax is in the totals (Social Security part capped at the wage base).
 - Marketplace/ACA premiums, subsidies and the self-employed health insurance deduction are not modeled.
 - Social Security: whole-year claim ages; earnings test ignores the higher limit in the year of full retirement age and does not withhold spousal top-ups.
 - Death of a spouse is modeled on the Social Security tab only (the Roth tab assumes both live). The survivor claims the survivor benefit at once (or at 60), pension and wages end with the primary earner, lifespans are independent, IRMAA still uses the joint return from two years before, and there are no child or divorced-spouse benefits. The Social Security tab shows the claim-age grid as a red-to-green heat map, at fixed assumptions: heirs pay 22% on pre-tax money, spending falls to 75% after a death, no trust-fund cut, no Roth conversions.
 - Cash left after spending and taxes is saved to the taxable account; 401(k)/HSA contributions are not credited to their own balances in the multi-year plan.
 - IRMAA uses 2025 CMS tables indexed forward.
+- The Roth tab compares ending balances with pre-tax and Roth dollars counted alike; it does not net out the tax still owed on pre-tax money (the Social Security tab does, at 22%). This understates the value of conversions for heirs.
+- The spousal top-up nets out delayed credits on the receiver's own benefit (see `spousalTopUp`).
 - Estate view is informational (exemption comparison only).
+
+# Calculation audit of TAXFLOW (Dec 2026)
+
+Fixed:
+1. **2025 rules predated OBBBA.** Standard deduction is now $15,750 / $31,500 / $23,625, SALT cap $40,000 (phased down above $500K MAGI to $10,000), child tax credit $2,200, and the $6,000 senior deduction.
+2. **Senior deduction.** The $6,000 OBBBA deduction is now its own layer: it phases out at 6% over $75K / $150K, ends after 2028 and is not available to separate filers. The age-65 add-on is never phased out and is indexed in projected years. (2026 had combined both and phased the add-on too.)
+3. **SALT cap phase-down.** OBBBA shrinks the cap by 30% of MAGI over $500K/$505K, not below $10,000; the cap reverts to $10,000 after 2029. The old code phased the deduction to zero.
+4. **Child tax credit phase-out** was multiplied by the number of children and rounded down; it is $50 per $1,000 or part of $1,000, once per return.
+5. **MAGI.** IRMAA MAGI is AGI + tax-exempt interest; untaxed Social Security is not part of it. The senior deduction, SALT, CTC and NIIT phase-outs now use AGI (their MAGI equals AGI without foreign-income exclusions), not a figure inflated by untaxed Social Security and municipal interest.
+6. **Social Security provisional income** now subtracts above-the-line adjustments (401(k), HSA, ½ SE tax, SE health insurance), per Pub 915.
+7. **Self-employment tax** was computed but left out of total tax and amount owed; it is now included, with the 12.4% part capped at the Social Security wage base after W-2 wages.
+8. **IRMAA for married filing separately** used single tiers; it now uses the two separate-filer tiers ($106K / $394K).
+9. **Georgia** flat rate: 5.39% for 2024 (HB 1015) and 5.19% for 2025 (HB 111).
+10. **Roth fill-bracket.** The bracket check counted qualified dividends and gains as bracket "spill" and cut conversions far below the bracket top; it now uses ordinary taxable income. Conversion sizing starts from the year's real deduction (senior deduction, itemizing) instead of the bare standard deduction.
+11. **IRMAA avoidance** zeroed a conversion whenever other income already exceeded the first tier. It now keeps conversions within the tier the year's income lands in, stepping along the measured MAGI slope (conversion tax paid by selling appreciated shares raises MAGI more than 1:1).
+12. **Plan start year.** The Roth tab simulated from the calendar year, not the profile's tax year that ages are measured from. Its stores now pass the tax year; the path store reuses the comparison's path instead of simulating it again.
+13. **Year-by-year AGI** was gross income; it is AGI.
+14. **Screen text.** MAGI build-up no longer adds untaxed Social Security; the deduction waterfall shows pre-tax adjustments and medical; the bracket stack colours each bracket by its rate and starts ordinary brackets at zero; the state table's current row includes local tax; verdicts handle a plan with no conversions; the IRMAA toggle and premium help text describe what the model does; the pre-2018-brackets law option no longer claims the TCJA sunsets.

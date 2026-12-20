@@ -115,7 +115,7 @@ export interface DeductionsSection {
   mortgageInterest: number;
   mortgageEndAge: number;
   charity: number;
-  /** Unreimbursed medical (excl. insurance premiums, which are modeled below). */
+  /** Unreimbursed medical, including health premiums paid with after-tax money. */
   outOfPocketMedical: number;
   federalWithheld: number;
   stateWithheld: number;

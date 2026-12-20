@@ -106,7 +106,7 @@
       {#if pending}<span role="status">Updating…</span>{/if}
     </p>
     <p class="mt-1 text-sm text-slate-600">
-      That total is what you and your heirs would be left with after spending and taxes: savings plus Social Security you collected, averaged over how long {couple ? 'each of you' : 'you'} might live. Waiting pays more per month but starts later, so how long you live decides which choice wins.
+      That total is what you and your heirs would be left with after spending and taxes: your savings at death, with pre-tax accounts counted after the {Math.round(assumptions.heirTaxRate * 100)}% tax heirs would pay and less any spending your savings could not cover, averaged over how long {couple ? 'each of you' : 'you'} might live. Social Security you collect shows up as money you did not have to withdraw. Waiting pays more per month but starts later, so how long you live decides which choice wins.
     </p>
     <div class="mt-2 flex items-center gap-2 text-xs text-slate-600" aria-hidden="true">
       <span>Loses the most</span>

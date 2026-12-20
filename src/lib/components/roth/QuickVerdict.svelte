@@ -16,6 +16,7 @@
   $: planAge = $scenarioStore.planUntilAge;
   $: paysMore = c != null && c.delta.lifetimeTaxNPV > 0;
   $: gainsNW = c != null && c.delta.endingTotalBalanceReal > 0;
+  $: noConversions = c != null && c.withStrategy.totalConverted <= 0;
 
   function useSuggested() {
     if (!sw) return;
@@ -28,10 +29,13 @@
 
 {#if c}
   <div class="verdict-wrap">
-    <div class="verdict-banner" class:good={c.delta.endingTotalBalanceReal > 0} class:neutral={!gainsNW && !paysMore}>
-      {#if gainsNW && paysMore}
+    <div class="verdict-banner" class:good={!noConversions && c.delta.endingTotalBalanceReal > 0} class:neutral={noConversions || (!gainsNW && !paysMore)}>
+      {#if noConversions}
+        <div class="badge neutral">No conversions</div>
+        <p>This strategy converts nothing, so it matches doing nothing. Pick an amount or a bracket to compare.</p>
+      {:else if gainsNW && paysMore}
         <div class="badge good">✓ Worth it</div>
-        <p>You pay <strong>{fmt(c.delta.lifetimeTaxNPV)} more</strong> in total tax now, but end up
+        <p>You pay <strong>{fmt(c.delta.lifetimeTaxNPV)} more</strong> in total tax over the plan, but end up
         <strong>{fmt(c.delta.endingTotalBalanceReal)} wealthier</strong> at {planAge} — that's the textbook sign a conversion is working.</p>
       {:else if gainsNW && !paysMore}
         <div class="badge good">✓ Clear win</div>
@@ -79,7 +83,7 @@
             <span>Difference</span><span class="val">{c.delta.lifetimeIRMAA >= 0 ? '+' : ''}{fmt(c.delta.lifetimeIRMAA)}</span>
           </div>
         </div>
-        <div class="footer">Extra Part B + D premiums from high income. Your conversion plan aims to keep this at $0.</div>
+        <div class="footer">Extra Part B + D premiums, set by your income two years earlier.</div>
       </div>
     </div>
 

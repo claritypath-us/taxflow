@@ -5,25 +5,31 @@ meta:
   last_updated: "2025-01-01"
 
 federal:
-  standard_deduction:
-    single: 15000
-    married_filing_jointly: 30000
-    head_of_household: 22500
-    married_filing_separately: 15000
+  standard_deduction: # OBBBA §70102
+    single: 15750
+    married_filing_jointly: 31500
+    head_of_household: 23625
+    married_filing_separately: 15750
 
   senior_bonus:
+    # Permanent age-65 add-on per person (no phase-out), plus OBBBA §70103's
+    # $6,000 per person aged 65+ (2025–2028), reduced by 6% of MAGI over
+    # $75K ($150K joint). Married filing separately gets no $6,000.
     single:
       amount: 2000
       phase_out_threshold: 9999999
       phase_out_rate: 0
+      enhanced: { amount: 6000, phase_out_threshold: 75000, phase_out_rate: 0.06, last_year: 2028 }
     married_filing_jointly:
       amount: 1600
       phase_out_threshold: 9999999
       phase_out_rate: 0
+      enhanced: { amount: 6000, phase_out_threshold: 150000, phase_out_rate: 0.06, last_year: 2028 }
     head_of_household:
       amount: 2000
       phase_out_threshold: 9999999
       phase_out_rate: 0
+      enhanced: { amount: 6000, phase_out_threshold: 75000, phase_out_rate: 0.06, last_year: 2028 }
     married_filing_separately:
       amount: 1600
       phase_out_threshold: 9999999
@@ -65,24 +71,37 @@ federal:
 
   itemized_deductions:
     salt:
+      # OBBBA: higher cap through 2029; above the MAGI threshold the cap shrinks
+      # by 30% of the excess, never below $10,000 ($5,000 MFS). 2030+: $10,000.
       cap:
-        single: 10000
-        married_filing_jointly: 10000
-        head_of_household: 10000
-        married_filing_separately: 5000
+        single: 40000
+        married_filing_jointly: 40000
+        head_of_household: 40000
+        married_filing_separately: 20000
       phase_out:
         single:
-          threshold: 9999999
-          rate: 0
+          threshold: 500000
+          rate: 0.30
+          floor: 10000
         married_filing_jointly:
-          threshold: 9999999
-          rate: 0
+          threshold: 500000
+          rate: 0.30
+          floor: 10000
         head_of_household:
-          threshold: 9999999
-          rate: 0
+          threshold: 500000
+          rate: 0.30
+          floor: 10000
         married_filing_separately:
-          threshold: 9999999
-          rate: 0
+          threshold: 250000
+          rate: 0.30
+          floor: 5000
+      reverts:
+        last_year: 2029
+        cap:
+          single: 10000
+          married_filing_jointly: 10000
+          head_of_household: 10000
+          married_filing_separately: 5000
     mortgage_interest:
       cap: 750000
     charity:
@@ -125,7 +144,7 @@ federal:
 
   credits:
     child_tax_credit:
-      amount_per_child: 2000
+      amount_per_child: 2200
       phase_out:
         single:
           threshold: 200000
@@ -155,6 +174,9 @@ federal:
       trigger_if_any_present:
         - iso_options_exercised
         - has_amt_preference_items
+
+  self_employment:
+    ss_wage_base: 176100
 
 levers:
   - id: filing_status
@@ -227,8 +249,8 @@ levers:
     default: 0
     help: >
       Net Schedule C profit or other self-employment income after business
-      expenses. Taxed at regular income brackets. Note: the ~15.3%
-      self-employment tax is not separately modeled here.
+      expenses. Taxed at regular income brackets, plus 15.3%
+      self-employment tax on 92.35% of it (Social Security part stops at the wage base).
 
   - id: capital_gains
     label: Long-Term Capital Gains
@@ -297,7 +319,8 @@ levers:
     help: >
       Used to calculate IRA catch-up contribution eligibility ($1,000 extra
       allowed at age 50+). If 65 or older, the senior standard deduction bonus
-      is applied automatically.
+      ($6,000 OBBBA + age add-on, phased out above $75K MAGI single / $150K
+      MFJ) is applied automatically.
 
   - id: num_children
     label: Qualifying Children (Child Tax Credit)
@@ -307,7 +330,7 @@ levers:
     step: 1
     default: 0
     help: >
-      Each qualifying child under age 17 earns a $2,000 Child Tax Credit.
+      Each qualifying child under age 17 earns a $2,200 Child Tax Credit.
       Phases out by $50 per $1,000 of income above $200K (single) or $400K (MFJ).
 
   - id: state_local_tax
@@ -319,8 +342,8 @@ levers:
     default: 8000
     help: >
       State income taxes or property taxes you paid during the year. Deductible
-      only when itemizing, and capped at $10,000 ($5,000 if MFS) under the
-      TCJA SALT cap. High-tax-state residents often hit this cap quickly.
+      only when itemizing, and capped at $40,000 ($20,000 if MFS) for 2025
+      under OBBBA; the cap shrinks above $500K MAGI, to no less than $10,000.
 
   - id: mortgage_interest
     label: Mortgage Interest Paid
@@ -361,7 +384,7 @@ levers:
       Adds state income tax to your total liability. New York uses progressive
       brackets (4%–8.82%); California uses progressive brackets (1%–13.3%);
       New Jersey uses progressive brackets (1.4%–10.75%); Georgia uses a flat
-      5.39% rate for 2025; Illinois uses a flat 4.95% rate; Texas and Florida
+      5.19% rate for 2025; Illinois uses a flat 4.95% rate; Texas and Florida
       have no state income tax. Select "none" for states not modeled.
 
   - id: iso_options_exercised
@@ -474,7 +497,7 @@ states:
       tiers:
         - {min_age: 62, amount_per_person: 35000}
         - {min_age: 65, amount_per_person: 65000}
-    flat_rate: 0.0539
+    flat_rate: 0.0519 # HB 111 (2025)
 
   IL:
     note: "Illinois 2025 flat income tax rate — source: IL Income Tax Act (35 ILCS 5/201)"

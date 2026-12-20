@@ -11,6 +11,13 @@ import { taxableSSPortion } from '../sim/socialSecurity';
 
 /** Unreimbursed medical expenses are deductible above this share of AGI (IRC §213). */
 const MEDICAL_AGI_FLOOR = 0.075;
+/** Net earnings from self-employment are 92.35% of Schedule C profit (IRC §1402(a)(12)). */
+const SE_EARNINGS_SHARE = 0.9235;
+/** Social Security (12.4%) and Medicare (2.9%) parts of SE tax. */
+const SE_SS_RATE = 0.124;
+const SE_MEDICARE_RATE = 0.029;
+/** SE tax applies only once net SE earnings reach $400. */
+const SE_MIN_EARNINGS = 400;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -126,21 +133,33 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
 
   const otherOrdinaryNoSS = wagesIncome + bonus + investmentIncome + shortTermCapGains - capLossDeduction
     + businessIncome + rentalIncome + retirementIncome;
-  let taxableSS = num('taxable_social_security');
-  if (ssBenefits > 0) {
-    taxableSS += taxableSSPortion(ssBenefits, otherOrdinaryNoSS + capitalGains + qualifiedDividends, taxExemptInterest, fs);
-  }
-  const ordinaryBase = otherOrdinaryNoSS + taxableSS;
-  const preferentialBase = capitalGains + qualifiedDividends;
-  const grossIncome = ordinaryBase + preferentialBase;
 
-  // ── Above-the-line adjustments ────────────────────────────────────────────
-  const seTax = businessIncome > 0 ? Math.round(businessIncome * 0.9235 * 0.153) : 0;
+  // ── Self-employment tax (Schedule SE) ─────────────────────────────────────
+  // 12.4% Social Security up to the wage base (W-2 wages use it up first), 2.9% Medicare on all.
+  const seEarnings = businessIncome * SE_EARNINGS_SHARE;
+  let seTax = 0;
+  if (seEarnings >= SE_MIN_EARNINGS) {
+    const wageBase = rules.federal.self_employment?.ss_wage_base ?? Infinity;
+    const ssRoom = Math.max(0, wageBase - wagesIncome - bonus);
+    seTax = Math.min(seEarnings, ssRoom) * SE_SS_RATE + seEarnings * SE_MEDICARE_RATE;
+  }
+
+  // ── Above-the-line adjustments (other than the IRA deduction) ─────────────
   const k401 = num('pretax_401k');
   const hsa = num('hsa_contribution');
   const sehi = Math.min(num('self_employed_health_insurance'), Math.max(0, businessIncome));
   const halfSE = seTax / 2;
   const preIraAdjustments = k401 + hsa + sehi + halfSE;
+
+  // Provisional income for Social Security counts income after these adjustments (Pub 915).
+  let taxableSS = num('taxable_social_security');
+  if (ssBenefits > 0) {
+    const otherIncome = otherOrdinaryNoSS + capitalGains + qualifiedDividends - preIraAdjustments;
+    taxableSS += taxableSSPortion(ssBenefits, Math.max(0, otherIncome), taxExemptInterest, fs);
+  }
+  const ordinaryBase = otherOrdinaryNoSS + taxableSS;
+  const preferentialBase = capitalGains + qualifiedDividends;
+  const grossIncome = ordinaryBase + preferentialBase;
   const magiBeforeIra = grossIncome - preIraAdjustments;
 
   // ── IRA deduction (phase-out if covered by a workplace plan) ───────────────
@@ -160,9 +179,12 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
   }
   const aboveLine = preIraAdjustments + iraDeduction;
   const agi = Math.max(0, grossIncome - aboveLine);
-  // IRMAA MAGI = AGI + tax-exempt interest + untaxed Social Security.
+  // The senior deduction, SALT cap, child credit and NIIT phase out on MAGI that, for a
+  // US resident without foreign-income exclusions, equals AGI. IRMAA adds tax-exempt interest.
+  const phaseOutMagi = agi;
   const untaxedSS = Math.max(0, ssBenefits - (taxableSS - num('taxable_social_security')));
-  const magi = agi + taxExemptInterest + untaxedSS;
+  const magi = agi + taxExemptInterest;
+  const taxYear = rules.meta?.tax_year ?? 0;
 
   // ── Standard Deduction + Senior Bonus ────────────────────────────────────
   const isOver65 = age >= 65;
@@ -172,12 +194,13 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
     const sb = rules.federal.senior_bonus[fs]!;
     let eligible = isOver65 ? 1 : 0;
     if (fs === 'married_filing_jointly' && spouseOver65) eligible += 1;
-    eligible = Math.min(eligible, fs === 'married_filing_jointly' ? 2 : 1);
-    let bonusAmt = sb.amount * eligible;
-    if (magi > sb.phase_out_threshold) {
-      bonusAmt = Math.max(0, bonusAmt - (magi - sb.phase_out_threshold) * sb.phase_out_rate);
+    const phase = (amount: number, threshold: number, rate: number): number =>
+      phaseOutMagi > threshold ? Math.max(0, amount - (phaseOutMagi - threshold) * rate) : amount;
+    standardDeduction += phase(sb.amount * eligible, sb.phase_out_threshold, sb.phase_out_rate);
+    const en = sb.enhanced;
+    if (en && (en.last_year == null || taxYear <= en.last_year)) {
+      standardDeduction += phase(en.amount * eligible, en.phase_out_threshold, en.phase_out_rate);
     }
-    standardDeduction += bonusAmt;
   }
 
   // ── Itemized Deductions ───────────────────────────────────────────────────
@@ -187,16 +210,17 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
   const medicalExpenses = num('medical_expenses');
 
   const saltRules = rules.federal.itemized_deductions.salt;
-  const saltCap = saltRules.cap[fs] ?? Infinity;
-  let saltAmount = Math.min(stateLocalTax, saltCap);
-  if (saltRules.phase_out[fs]) {
-    const po = saltRules.phase_out[fs]!;
-    if (magi > po.threshold) {
-      saltAmount = Math.max(0, saltAmount - (magi - po.threshold) * po.rate);
-    }
+  const reverted = saltRules.reverts != null && taxYear > saltRules.reverts.last_year;
+  let saltCap = (reverted ? saltRules.reverts!.cap[fs] : saltRules.cap[fs]) ?? Infinity;
+  const saltPo = reverted ? undefined : saltRules.phase_out[fs];
+  if (saltPo && phaseOutMagi > saltPo.threshold) {
+    // OBBBA: the cap shrinks by 30% of MAGI over the threshold, but never below the floor.
+    saltCap = Math.max(saltPo.floor ?? 0, saltCap - (phaseOutMagi - saltPo.threshold) * saltPo.rate);
   }
-  const miCap = rules.federal.itemized_deductions.mortgage_interest.cap;
-  const miAmount = miCap != null ? Math.min(mortgageInterest, miCap) : mortgageInterest;
+  const saltAmount = Math.min(stateLocalTax, saltCap);
+  // The $750,000 cap is on acquisition debt, not on interest; entered interest is taken as
+  // already limited to qualifying debt.
+  const miAmount = mortgageInterest;
   const charityCap = rules.federal.itemized_deductions.charity.cap_pct_agi;
   const charityAmount = charityCap != null ? Math.min(charitableContribs, agi * charityCap) : charitableContribs;
   const medicalAmount = Math.max(0, medicalExpenses - MEDICAL_AGI_FLOOR * agi);
@@ -268,8 +292,9 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
     let ctcAmount = numChildren * ctc.amount_per_child;
     if (ctc.phase_out[fs]) {
       const po = ctc.phase_out[fs]!;
-      if (magi > po.threshold) {
-        const reduction = Math.floor((magi - po.threshold) / 1000) * po.rate_per_1000 * numChildren;
+      if (phaseOutMagi > po.threshold) {
+        // $50 for each $1,000 (or part of $1,000) over the threshold, for the whole credit (IRC §24(b)).
+        const reduction = Math.ceil((phaseOutMagi - po.threshold) / 1000) * po.rate_per_1000;
         ctcAmount = Math.max(0, ctcAmount - reduction);
       }
     }
@@ -283,8 +308,8 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
   const niitRules = rules.federal.surtaxes.niit;
   const niitThreshold = niitRules.threshold[fs] ?? Infinity;
   const netInvestmentIncome = Math.max(0, investmentIncome + shortTermCapGains + capitalGains + qualifiedDividends + rentalIncome - capLossDeduction);
-  if (magi > niitThreshold && netInvestmentIncome > 0) {
-    surtaxes['niit'] = Math.min(netInvestmentIncome, magi - niitThreshold) * niitRules.rate;
+  if (phaseOutMagi > niitThreshold && netInvestmentIncome > 0) {
+    surtaxes['niit'] = Math.min(netInvestmentIncome, phaseOutMagi - niitThreshold) * niitRules.rate;
   }
 
   // ── AMT Warning ────────────────────────────────────────────────────────────
@@ -344,7 +369,7 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
 
   // ── Totals ─────────────────────────────────────────────────────────────────
   const totalSurtaxes = Object.values(surtaxes).reduce((a, b) => a + b, 0);
-  const totalTax = netFederalTax + totalSurtaxes + stateTax + subJurisdictionTax;
+  const totalTax = netFederalTax + totalSurtaxes + seTax + stateTax + subJurisdictionTax;
   const effectiveFederalRate = grossIncome > 0 ? netFederalTax / grossIncome : 0;
   const effectiveTotalRate = grossIncome > 0 ? totalTax / grossIncome : 0;
   const mr = fedBrackets.length > 0 ? marginalRate(ordinaryIncome, fedBrackets) : 0;
@@ -352,7 +377,7 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
   // ── Withholding ───────────────────────────────────────────────────────────
   const federalWithheld = num('federal_withheld');
   const stateWithheld = num('state_withheld');
-  const federalOwed = netFederalTax + (surtaxes['niit'] ?? 0) - federalWithheld;
+  const federalOwed = netFederalTax + totalSurtaxes + seTax - federalWithheld;
   const stateOwed = stateTax + subJurisdictionTax - stateWithheld;
 
   return {
@@ -364,6 +389,7 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
     capitalLossCarryforward: capLossCarryforward,
     untaxedSocialSecurity: untaxedSS,
     taxableIncome,
+    ordinaryTaxableIncome: ordinaryIncome,
     taxableSocialSecurity: taxableSS,
     stateTaxableIncome: stateBase,
     deductionType,
@@ -462,8 +488,9 @@ export function generateSuggestions(rules: TaxRules, scenario: ScenarioInputs, r
   const cgBrackets = [...(rules.federal.capital_gains[fs] ?? [])].sort((a, b) => a.floor - b.floor);
   const currentCgRate = result.capitalGainsBracketBreakdown[result.capitalGainsBracketBreakdown.length - 1]?.rate ?? 0;
   for (const b of cgBrackets) {
-    if (b.rate > currentCgRate && b.floor > result.magi) {
-      const headroom = b.floor - result.magi;
+    // Capital-gain rates step up with taxable income, not MAGI.
+    if (b.rate > currentCgRate && b.floor > result.taxableIncome) {
+      const headroom = b.floor - result.taxableIncome;
       if (headroom <= 40000) {
         const saving = Math.round(Math.min(headroom, Number(scenario['capital_gains'] ?? 0) + Number(scenario['qualified_dividends'] ?? 0)) * (b.rate - currentCgRate));
         suggestions.push({
@@ -487,7 +514,7 @@ export function generateSuggestions(rules: TaxRules, scenario: ScenarioInputs, r
       text: `You owe $${NUMBER.format(Math.round(niitPaid))} in NIIT. Tax-exempt bonds, deferring investment income, or increasing deductions to bring MAGI under $${NUMBER.format(niitThreshold)} can eliminate it.`,
     });
   } else if (isFinite(niitThreshold)) {
-    const headroom = niitThreshold - result.magi;
+    const headroom = niitThreshold - result.agi;
     if (headroom > 0 && headroom < 25000) {
       const investIncome = Number(scenario['investment_income'] ?? 0) + Number(scenario['capital_gains'] ?? 0)
                          + Number(scenario['qualified_dividends'] ?? 0) + Number(scenario['rental_income'] ?? 0);
