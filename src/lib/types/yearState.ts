@@ -42,9 +42,7 @@ export interface YearState {
   irmaaTier: number;      // 0..5; 0 = no surcharge or pre-Medicare
   irmaaTierLabel: string; // 'No IRMAA' | 'Tier 1' | ... | 'Pre-Medicare'
   irmaaMagiUsed: number;  // MAGI value used to determine tier (Y-2 in real Medicare)
-  acaNetPremium: number;  // pre-Medicare marketplace premium after subsidy (0 if not modeled)
-  acaSubsidy: number;     // premium tax credit received
-  totalTax: number;       // federal + state + cap gains + IRMAA + ACA net premium (all-in cost)
+  totalTax: number;       // federal + state + cap gains + IRMAA (all-in cost)
   marginalRate: number;
   effectiveRate: number;
 

@@ -28,7 +28,7 @@ export function spouseAge(p: TaxProfile): number {
  * @returns Lever record for `interpret()`.
  */
 export function profileToTaxLevers(p: TaxProfile, overrides: TaxLevers = {}): TaxLevers {
-  const { household: h, income: i, accounts: a, deductions: d, health: hl } = p;
+  const { household: h, income: i, accounts: a, deductions: d } = p;
   const levers: TaxLevers = {
     filing_status: h.filingStatus,
     age: primaryAge(p),
@@ -57,7 +57,6 @@ export function profileToTaxLevers(p: TaxProfile, overrides: TaxLevers = {}): Ta
     mortgage_interest: d.mortgageInterest,
     charitable_contributions: d.charity,
     medical_expenses: d.outOfPocketMedical,
-    self_employed_health_insurance: hl.selfEmployedHealthInsurance ? hl.annualPremium : 0,
     iso_options_exercised: i.isoExercised,
     has_amt_preference_items: i.amtPreferenceItems,
     federal_withheld: d.federalWithheld,
@@ -72,7 +71,7 @@ export function profileToTaxLevers(p: TaxProfile, overrides: TaxLevers = {}): Ta
  * @returns Scenario inputs for `simulatePath()` / `compare()`.
  */
 export function profileToScenario(p: TaxProfile): ScenarioInputs {
-  const { household: h, benefits: b, accounts: a, deductions: d, health: hl, plan: pl } = p;
+  const { household: h, benefits: b, accounts: a, deductions: d, plan: pl } = p;
   const age = primaryAge(p);
   const sAge = spouseAge(p);
   return {
@@ -122,10 +121,6 @@ export function profileToScenario(p: TaxProfile): ScenarioInputs {
     mortgageEndAge: d.mortgageEndAge,
     charityAnnual: d.charity,
     outOfPocketMedical: d.outOfPocketMedical,
-    includeACA: hl.coverage === 'marketplace',
-    privateInsurancePremium: hl.annualPremium,
-    privateInsuranceUntilAge: hl.coveredUntilAge,
-    acaEnhancedSubsidies: hl.enhancedSubsidies,
   };
 }
 

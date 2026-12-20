@@ -1,7 +1,7 @@
 /**
  * Social Security claim-age comparison. Every claim age runs through the same
- * year-by-year plan simulator, so savings draws, taxes, RMDs, IRMAA and ACA
- * credits all respond to when benefits start.
+ * year-by-year plan simulator, so savings draws, taxes, RMDs, and IRMAA
+ * all respond to when benefits start.
  */
 import type { TaxRules } from '../tax-core/types/taxRules';
 import type { ScenarioInputs } from '../types/scenario';
@@ -52,7 +52,6 @@ export interface ClaimYear {
   cumulativeTax: number;
   cumulativeRMD: number;
   cumulativeIRMAA: number;
-  cumulativeACA: number;
   shortfall: number;
 }
 
@@ -162,14 +161,13 @@ export function claimScenario(base: ScenarioInputs, a: ClaimAssumptions, claimAg
 
 /** Convert simulator years to today's-dollar running totals. */
 function toClaimYears(years: YearState[], heirTaxRate: number): ClaimYear[] {
-  let ss = 0, tax = 0, rmd = 0, irmaa = 0, aca = 0, short = 0;
+  let ss = 0, tax = 0, rmd = 0, irmaa = 0, short = 0;
   return years.map(y => {
     const real = (n: number): number => n / y.inflationFactor;
     ss += real(y.ssGross);
     tax += real(y.federalTax + y.stateTax);
     rmd += real(y.rmd);
     irmaa += real(y.irmaaPartB + y.irmaaPartD);
-    aca += real(y.acaNetPremium);
     short += real(y.spendingShortfall);
     const savings = real(y.close.taxDeferred + y.close.taxFree + y.close.taxable);
     return {
@@ -184,7 +182,6 @@ function toClaimYears(years: YearState[], heirTaxRate: number): ClaimYear[] {
       cumulativeTax: tax,
       cumulativeRMD: rmd,
       cumulativeIRMAA: irmaa,
-      cumulativeACA: aca,
       shortfall: real(y.spendingShortfall),
     };
   });

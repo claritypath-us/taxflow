@@ -160,7 +160,7 @@ export function interpret(rules: TaxRules, scenario: ScenarioInputs): TaxResult 
   }
   const aboveLine = preIraAdjustments + iraDeduction;
   const agi = Math.max(0, grossIncome - aboveLine);
-  // ACA/IRMAA MAGI = AGI + tax-exempt interest + untaxed Social Security.
+  // IRMAA MAGI = AGI + tax-exempt interest + untaxed Social Security.
   const untaxedSS = Math.max(0, ssBenefits - (taxableSS - num('taxable_social_security')));
   const magi = agi + taxExemptInterest + untaxedSS;
 

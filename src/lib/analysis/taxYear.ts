@@ -1,18 +1,13 @@
 import { interpret, generateSuggestions, type Suggestion } from '../tax-core/interpreter';
 import type { TaxResult, TaxRules, ScenarioInputs as TaxLevers } from '../tax-core/types/taxRules';
-import { acaNetPremium, type AcaResult } from '../sim/aca';
 import { irmaaNoSurchargeCeiling } from '../sim/irmaa';
-import { primaryAge, profileToTaxLevers, spouseAge } from '../profile/adapters';
+import { primaryAge, profileToTaxLevers } from '../profile/adapters';
 import type { TaxProfile } from '../profile/types';
 
-/** One-year analysis: federal/state result plus marketplace health-premium effects. */
+/** One-year analysis: the tax result and the levers that produced it. */
 export interface YearAnalysis {
   levers: TaxLevers;
   result: TaxResult;
-  /** Present when the household buys marketplace coverage this year. */
-  aca: (AcaResult & { benchmark: number; headroom: number }) | null;
-  /** Income tax + net marketplace premium: what the year really costs. */
-  allInCost: number;
 }
 
 /**
@@ -20,24 +15,11 @@ export interface YearAnalysis {
  * @param p Profile.
  * @param rules Rules for the profile's tax year.
  * @param overrides Lever overrides for what-if runs.
- * @returns Tax result and health-premium interplay.
+ * @returns Levers and tax result.
  */
 export function analyzeYear(p: TaxProfile, rules: TaxRules, overrides: TaxLevers = {}): YearAnalysis {
-  let levers = profileToTaxLevers(p, overrides);
-  let result = interpret(rules, levers);
-  const age = primaryAge(p);
-  const wantsAca = p.health.coverage === 'marketplace' && p.health.annualPremium > 0 && age < p.health.coveredUntilAge;
-  let aca: YearAnalysis['aca'] = null;
-  if (wantsAca) {
-    const size = (spouseAge(p) > 0 ? 2 : 1) + p.household.dependents;
-    const calc = acaNetPremium(p.health.annualPremium, result.magi, size, p.taxYear, 0.025, p.health.enhancedSubsidies);
-    // Premiums are deductible medical expense, so re-run with the net premium included.
-    levers = { ...levers, medical_expenses: Number(levers['medical_expenses'] ?? 0) + calc.netPremium };
-    result = interpret(rules, levers);
-    const again = acaNetPremium(p.health.annualPremium, result.magi, size, p.taxYear, 0.025, p.health.enhancedSubsidies);
-    aca = { ...again, benchmark: p.health.annualPremium, headroom: again.cliffMagi > 0 ? again.cliffMagi - result.magi : Infinity };
-  }
-  return { levers, result, aca, allInCost: result.totalTax + (aca?.netPremium ?? 0) };
+  const levers = profileToTaxLevers(p, overrides);
+  return { levers, result: interpret(rules, levers) };
 }
 
 /** Extra dollars to try in a what-if (all optional, default 0). */
@@ -57,8 +39,6 @@ export interface WhatIfResult {
   base: YearAnalysis;
   next: YearAnalysis;
   deltaTax: number;
-  deltaPremium: number;
-  deltaTotal: number;
   deltaMagi: number;
 }
 
@@ -82,12 +62,9 @@ export function whatIf(p: TaxProfile, rules: TaxRules, w: WhatIf): WhatIfResult 
     retirement_income: n('retirement_income') + (w.conversion ?? 0),
     // Contributions funded from wages reduce wages; from savings they don't — keep wages untouched.
   });
-  const dPrem = (next.aca?.netPremium ?? 0) - (base.aca?.netPremium ?? 0);
   return {
     base, next,
     deltaTax: next.result.totalTax - base.result.totalTax,
-    deltaPremium: dPrem,
-    deltaTotal: next.allInCost - base.allInCost,
     deltaMagi: next.result.magi - base.result.magi,
   };
 }
@@ -101,7 +78,7 @@ export interface MagiLine {
 }
 
 /**
- * Itemize how AGI and ACA/IRMAA MAGI are reached, so a user can reconcile
+ * Itemize how AGI and IRMAA MAGI are reached, so a user can reconcile
  * the app against their own worksheet bucket by bucket.
  * @param a Year analysis.
  * @returns Ordered lines ending in MAGI.
@@ -124,7 +101,7 @@ export function magiBreakdown(a: YearAnalysis): MagiLine[] {
     { label: 'Adjusted gross income (AGI)', amount: r.agi, kind: 'total' },
     { label: 'Tax-exempt interest', amount: n('tax_exempt_interest'), kind: 'add' },
     { label: 'Untaxed Social Security', amount: r.untaxedSocialSecurity, kind: 'add' },
-    { label: 'MAGI (ACA & Medicare IRMAA)', amount: r.magi, kind: 'total' },
+    { label: 'MAGI (Medicare IRMAA)', amount: r.magi, kind: 'total' },
   ];
   return lines;
 }
@@ -190,28 +167,6 @@ export function buildInsights(p: TaxProfile, rules: TaxRules): Insight[] {
     out.push({ id: `eng-${s.action}`, title: s.action, body: s.text, value: s.saving, tone: s.saving > 0 ? 'good' : 'info' });
   }
 
-  // ACA cliff / subsidy
-  if (a.aca) {
-    if (!p.health.enhancedSubsidies && a.aca.cliffMagi > 0) {
-      if (a.aca.headroom >= 0) {
-        out.push({
-          id: 'aca-headroom', tone: 'info', value: 0,
-          title: `ACA subsidy cliff: ${money(a.aca.headroom)} of MAGI room`,
-          body: `Your MAGI of ${money(r.magi)} is under the ${money(a.aca.cliffMagi)} cliff (400% of poverty). Staying under keeps a ${money(a.aca.subsidy)} premium credit. Roth conversions and gain harvesting should stay inside this room until you reach 65.`,
-        });
-      } else {
-        const recover = Math.max(0, a.aca.benchmark - 0.0996 * a.aca.cliffMagi);
-        out.push({
-          id: 'aca-over', tone: 'warn', value: recover,
-          title: `Over the ACA cliff by ${money(-a.aca.headroom)}`,
-          body: `MAGI of ${money(r.magi)} exceeds ${money(a.aca.cliffMagi)}, so the entire ${money(a.aca.benchmark)} premium credit is lost. Cutting MAGI by ${money(-a.aca.headroom)} (HSA, pre-tax 401(k), loss harvesting, deferring gains, muni funds) could win back roughly ${money(recover)}.`,
-        });
-      }
-    } else if (a.aca.subsidy > 0) {
-      out.push({ id: 'aca-sub', tone: 'info', value: 0, title: `Premium credit: ${money(a.aca.subsidy)}`, body: 'Credit is MAGI-based; each extra dollar of MAGI reduces it gradually under the enhanced rules.' });
-    }
-  }
-
   // 0% long-term gain space
   const cg = [...(rules.federal.capital_gains[fs] ?? [])].sort((x, y) => x.floor - y.floor);
   const zero = cg.find(b => b.rate === 0);
@@ -223,7 +178,7 @@ export function buildInsights(p: TaxProfile, rules: TaxRules): Insight[] {
       out.push({
         id: 'harvest-0', tone: 'good', value: Math.round(Math.min(space, 60000) * 0.15),
         title: `${money(space)} of 0% capital-gain room`,
-        body: `You can realize about ${money(space)} of long-term gains at a 0% federal rate (≈ ${money(space / Math.max(0.01, gainFraction))} of sales at your ${(gainFraction * 100).toFixed(0)}% embedded gain). Resetting basis now removes future tax. Check the ACA cliff before doing this.`,
+        body: `You can realize about ${money(space)} of long-term gains at a 0% federal rate (≈ ${money(space / Math.max(0.01, gainFraction))} of sales at your ${(gainFraction * 100).toFixed(0)}% embedded gain). Resetting basis now removes future tax.`,
       });
     }
   }
@@ -238,7 +193,7 @@ export function buildInsights(p: TaxProfile, rules: TaxRules): Insight[] {
       out.push({
         id: 'roth-room', tone: 'info', value: 0,
         title: `${money(room)} of room left in the ${(top.rate * 100).toFixed(0)}% bracket`,
-        body: `Converting up to ${money(room)} from pre-tax to Roth this year costs ${(top.rate * 100).toFixed(0)}%. Open the Roth tab to see the multi-year best fill, including IRMAA and ACA effects.`,
+        body: `Converting up to ${money(room)} from pre-tax to Roth this year costs ${(top.rate * 100).toFixed(0)}%. Open the Roth tab to see the multi-year best fill including IRMAA effects.`,
       });
     }
   }
@@ -281,7 +236,7 @@ export function buildInsights(p: TaxProfile, rules: TaxRules): Insight[] {
     out.push({
       id: 'hsa', tone: 'good', value: Math.round(hsaRoom * mr),
       title: `HSA room: ${money(hsaRoom)}`,
-      body: `If your plan is HSA-eligible, contributions cut AGI (helping the ACA credit) and grow tax-free. 2026 limit ${money(hsaLimit)}.`,
+      body: `If your plan is HSA-eligible, contributions cut AGI and grow tax-free. 2026 limit ${money(hsaLimit)}.`,
     });
   }
 
@@ -306,8 +261,8 @@ export function buildInsights(p: TaxProfile, rules: TaxRules): Insight[] {
   return out.sort((x, y) => y.value - x.value);
 }
 
-/** Convenience for the UI: all-in marginal cost of the next $10k of ordinary income. */
+/** Convenience for the UI: marginal tax cost of the next $10k of ordinary income. */
 export function trueMarginalRate(p: TaxProfile, rules: TaxRules): number {
   const w = whatIf(p, rules, { conversion: 10000 });
-  return w.deltaTotal / 10000;
+  return w.deltaTax / 10000;
 }

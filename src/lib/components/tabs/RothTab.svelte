@@ -1,6 +1,5 @@
 <script lang="ts">
   import { rulesStore } from '../../stores/rules';
-  import { comparisonStore } from '../../stores/comparison';
   import { mcResultStore } from '../../stores/mc';
   import { activeProfile } from '../../stores/profiles';
   import { rmdStartAge } from '../../sim/rmd';
@@ -19,11 +18,7 @@
   type View = 'plan' | 'details' | 'stress';
   let view = $state<View>('plan');
 
-  const usd = (n: number): string => `${n < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString()}`;
-  const cmp = $derived($comparisonStore);
   const rmdAge = $derived(rmdStartAge($activeProfile.household.birthYear));
-  const acaWith = $derived(cmp ? cmp.withStrategy.years.reduce((s, y) => s + y.acaNetPremium, 0) : 0);
-  const acaWithout = $derived(cmp ? cmp.withoutStrategy.years.reduce((s, y) => s + y.acaNetPremium, 0) : 0);
   const TABS: Array<{ id: View; label: string }> = [
     { id: 'plan', label: 'Plan' },
     { id: 'details', label: 'Year by year' },
@@ -54,15 +49,6 @@
       <div class="space-y-4 min-w-0">
         {#if view === 'plan'}
           <QuickVerdict />
-          {#if $activeProfile.health.coverage === 'marketplace' && cmp}
-            <div class="card border-amber-300 bg-amber-50">
-              <h2 class="h-section">Pre-Medicare health premiums</h2>
-              <p class="text-sm mt-1">
-                Lifetime marketplace premiums after credits: <strong>{usd(acaWith)}</strong> with conversions vs
-                <strong>{usd(acaWithout)}</strong> without (difference {usd(acaWith - acaWithout)}). These are included in the all-in totals.
-              </p>
-            </div>
-          {/if}
           <SweepChart simple />
           <ConversionWindowChart simple />
         {:else if view === 'details'}

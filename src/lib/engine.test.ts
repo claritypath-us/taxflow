@@ -6,7 +6,6 @@ import { interpret } from './tax-core/interpreter';
 import { simulatePath } from './sim/simulatePath';
 import { compare } from './sim/compare';
 import { rmdStartAge, calcRMD } from './sim/rmd';
-import { acaNetPremium } from './sim/aca';
 import { profileFromTemplate } from './profile/fixtures';
 import { analyzeYear, magiBreakdown } from './analysis/taxYear';
 import { profileToScenario, profileToTaxLevers } from './profile/adapters';
@@ -46,20 +45,12 @@ describe('tax interpreter', () => {
   });
 });
 
-describe('RMD and ACA', () => {
+describe('RMD', () => {
   it('starts RMDs at 75 for 1960+ births', () => {
     expect(rmdStartAge(1966)).toBe(75);
     expect(rmdStartAge(1955)).toBe(73);
     expect(calcRMD(1_000_000, 74, rmdStartAge(1966))).toBe(0);
     expect(calcRMD(1_000_000, 75, rmdStartAge(1966))).toBeGreaterThan(0);
-  });
-
-  it('shows the 400% FPL cliff without enhanced credits', () => {
-    const under = acaNetPremium(12000, 60000, 1, 2026, 0.025, false);
-    const over = acaNetPremium(12000, 70000, 1, 2026, 0.025, false);
-    expect(under.subsidy).toBeGreaterThan(0);
-    expect(over.subsidy).toBe(0);
-    expect(acaNetPremium(12000, 70000, 1, 2026, 0.025, true).subsidy).toBeGreaterThan(0);
   });
 });
 
@@ -76,12 +67,10 @@ describe('unified profile → engines', () => {
     expect(r.totalTax).toBeGreaterThan(0);
   });
 
-  it('simulates the full horizon with ACA premiums before 65 only', () => {
+  it('simulates the full horizon', () => {
     const path = simulatePath(profileToScenario(p), rules, { startYear: 2026 });
     expect(path.years.length).toBe(95 - 60 + 1);
     expect(path.years.every(y => Number.isFinite(y.totalTax))).toBe(true);
-    expect(path.years[0].acaNetPremium).toBeGreaterThan(0);
-    expect(path.years.find(y => y.age === 66)!.acaNetPremium).toBe(0);
     expect(path.years.find(y => y.age === 74)!.rmd).toBe(0);
     expect(path.years.find(y => y.age === 75)!.rmd).toBeGreaterThan(0);
   });
@@ -93,7 +82,7 @@ describe('unified profile → engines', () => {
   });
 });
 
-describe('MAGI buckets (ACA worksheet reconciliation)', () => {
+describe('MAGI buckets (worksheet reconciliation)', () => {
   const base = { filing_status: 'married_filing_jointly', age: 59, state: 'none' };
 
   it('limits a net capital loss to $3,000 and carries the rest forward', () => {

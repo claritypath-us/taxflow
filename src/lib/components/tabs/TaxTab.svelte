@@ -40,11 +40,11 @@
       <h1 class="text-xl font-semibold">Optimizing your tax return · {$activeProfile.taxYear}</h1>
       <p class="text-sm text-slate-600 mt-1">Estimated from your profile. Not a filing: figures are planning-grade.</p>
       <dl class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
-        <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">Total tax{analysis.aca ? ' + health premium' : ''}</dt><dd class="text-2xl font-semibold tabular-nums">{usd(analysis.allInCost)}</dd></div>
+        <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">Total tax</dt><dd class="text-2xl font-semibold tabular-nums">{usd(r.totalTax)}</dd></div>
         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">Effective rate</dt><dd class="text-2xl font-semibold tabular-nums">{pct(r.effectiveTotalRate)}</dd></div>
         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">Federal marginal</dt><dd class="text-2xl font-semibold tabular-nums">{pct(r.marginalRate, 0)}</dd></div>
-        <div class="rounded-lg bg-slate-50 p-3" title="Cost of the next $10k of income including lost health-premium credit">
-          <dt class="text-xs text-slate-500">True marginal (all-in)</dt>
+        <div class="rounded-lg bg-slate-50 p-3" title="Tax on the next $10k of income">
+          <dt class="text-xs text-slate-500">True marginal</dt>
           <dd class="text-2xl font-semibold tabular-nums {trueMr > r.marginalRate + 0.05 ? 'text-red-700' : ''}">{pct(trueMr, 0)}</dd>
         </div>
         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">AGI / MAGI</dt><dd class="text-lg font-semibold tabular-nums">{usd(r.agi)} / {usd(r.magi)}</dd></div>
@@ -55,28 +55,9 @@
       {#if r.warnings.length}<div class="mt-3"><Overlays warnings={r.warnings} /></div>{/if}
     </div>
 
-    {#if analysis.aca}
-      <div class="card border-amber-300 bg-amber-50">
-        <h2 class="h-section">Health insurance before Medicare (age {age})</h2>
-        <p class="text-sm mt-1">
-          Benchmark premium {usd(analysis.aca.benchmark)} · credit {usd(analysis.aca.subsidy)} · you pay <strong>{usd(analysis.aca.netPremium)}</strong>.
-          {#if analysis.aca.cliffMagi > 0}
-            The credit ends at MAGI {usd(analysis.aca.cliffMagi)};
-            {analysis.aca.headroom >= 0 ? `you have ${usd(analysis.aca.headroom)} of room.` : `you are ${usd(-analysis.aca.headroom)} over.`}
-          {/if}
-        </p>
-        {#if analysis.aca.cliffMagi > 0}
-          {@const pctUsed = Math.min(130, (r.magi / analysis.aca.cliffMagi) * 100)}
-          <div class="mt-3 h-3 rounded-full bg-amber-200 overflow-hidden" role="img" aria-label="MAGI versus subsidy cliff">
-            <div class="h-full {pctUsed > 100 ? 'bg-red-600' : 'bg-teal-700'}" style="width:{Math.min(100, pctUsed)}%"></div>
-          </div>
-        {/if}
-      </div>
-    {/if}
-
-    <details class="card" open={Boolean(analysis.aca)}>
+    <details class="card">
       <summary class="h-section cursor-pointer flex items-center justify-between">MAGI build-up <span class="text-sm font-normal text-slate-500">{usd(r.magi)}</span></summary>
-      <p class="text-sm text-slate-600 mt-2">MAGI for ACA and Medicare = AGI + tax-exempt interest + untaxed Social Security. Compare each bucket with your own worksheet.</p>
+      <p class="text-sm text-slate-600 mt-2">MAGI for Medicare IRMAA = AGI + tax-exempt interest + untaxed Social Security. Compare each bucket with your own worksheet.</p>
       <table class="w-full text-sm mt-3">
         <tbody>
           {#each magiLines as ln (ln.label)}
@@ -123,10 +104,8 @@
           </div>
         {/each}
       </div>
-      <dl class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
+      <dl class="grid grid-cols-2 gap-3 mt-4">
         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">Income tax change</dt><dd class="text-lg font-semibold tabular-nums {sim.deltaTax > 0 ? 'text-red-700' : 'text-teal-800'}">{usd(sim.deltaTax)}</dd></div>
-        <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">Health premium change</dt><dd class="text-lg font-semibold tabular-nums {sim.deltaPremium > 0 ? 'text-red-700' : 'text-teal-800'}">{usd(sim.deltaPremium)}</dd></div>
-        <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">All-in change</dt><dd class="text-lg font-semibold tabular-nums {sim.deltaTotal > 0 ? 'text-red-700' : 'text-teal-800'}">{usd(sim.deltaTotal)}</dd></div>
         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">MAGI change</dt><dd class="text-lg font-semibold tabular-nums">{usd(sim.deltaMagi)}</dd></div>
       </dl>
       <p class="text-xs text-slate-500 mt-2">Contributions are assumed funded from savings, so wages do not change.</p>

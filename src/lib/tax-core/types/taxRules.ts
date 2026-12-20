@@ -192,7 +192,7 @@ export interface TaxResult {
   capitalLossDeduction: number;
   /** Net capital loss carried to next year. */
   capitalLossCarryforward: number;
-  /** Social Security received but not taxable; still counts in ACA/IRMAA MAGI. */
+  /** Social Security received but not taxable; still counts in IRMAA MAGI. */
   untaxedSocialSecurity: number;
   taxableIncome: number;
   taxableSocialSecurity: number;

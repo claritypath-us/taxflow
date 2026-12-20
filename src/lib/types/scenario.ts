@@ -16,9 +16,6 @@ export type ConversionStrategy =
       // Keep each year's MAGI inside the "no Medicare surcharge" tier so
       // conversions don't trigger IRMAA (defaults to true when absent).
       avoidIRMAA?: boolean;
-      // Keep MAGI under the ACA 400%-of-poverty cliff in pre-Medicare years when
-      // the household is under it before converting (defaults to true when absent).
-      avoidACACliff?: boolean;
     }
   | {
       mode: 'fixed-annual';
@@ -173,13 +170,6 @@ export interface ScenarioInputs {
   charityAnnual?: number;
   /** Unreimbursed medical out-of-pocket (itemized above 7.5% of AGI), today's $. */
   outOfPocketMedical?: number;
-  /** Model pre-Medicare marketplace coverage (premium tax credit vs. MAGI). */
-  includeACA?: boolean;
-  /** Annual benchmark (second-lowest silver) premium for the household, today's $. */
-  privateInsurancePremium?: number;
-  privateInsuranceUntilAge?: number;
-  /** Assume the enhanced (no-cliff) premium tax credits are in force. */
-  acaEnhancedSubsidies?: boolean;
 }
 
 export function defaultScenario(): ScenarioInputs {

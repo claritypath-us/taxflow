@@ -34,11 +34,18 @@
     $activeProfile.plans.rothStrategy = next;
   }
 
+  /**
+   * Write changed fields back to the profile as a new strategy object. Editing
+   * the derived copy in place never reaches the store, so nothing recalculated.
+   * @param changes Fields of the current strategy to replace.
+   */
+  function patch(changes: Record<string, number | boolean>): void {
+    $activeProfile.plans.rothStrategy = { ...$activeProfile.plans.rothStrategy, ...changes } as ConversionStrategy;
+  }
+
   /** Update the target bracket when in fill-bracket mode. */
   function setRate(v: string): void {
-    const cur = $activeProfile.plans.rothStrategy;
-    if (cur.mode === 'fill-bracket') cur.targetMarginalRate = Number(v);
-    $activeProfile.plans.rothStrategy = cur;
+    patch({ targetMarginalRate: Number(v) });
   }
 </script>
 
@@ -48,26 +55,23 @@
   {#if st.mode === 'fill-bracket'}
     <div class="grid sm:grid-cols-2 gap-3">
       <Pick label="Convert up to the top of" bind:value={() => String(st.targetMarginalRate), setRate} options={RATES} />
-      <Num label="Yearly cap (0 = none)" bind:value={st.annualCap} />
-      <Num label="Start age" kind="int" min={40} max={90} bind:value={st.startAge} />
-      <Num label="End age" kind="int" min={40} max={90} bind:value={st.endAge} />
+      <Num label="Yearly cap (0 = none)" bind:value={() => st.annualCap, (v) => patch({ annualCap: v })} />
+      <Num label="Start age" kind="int" min={40} max={90} bind:value={() => st.startAge, (v) => patch({ startAge: v })} />
+      <Num label="End age" kind="int" min={40} max={90} bind:value={() => st.endAge, (v) => patch({ endAge: v })} />
     </div>
-    {#if $activeProfile.health.coverage === 'marketplace'}
-      <Toggle label="Stay under the ACA subsidy cliff before 65" bind:checked={() => st.avoidACACliff !== false, (v) => (st.avoidACACliff = v)} help="Only applies in years you are under the cliff before converting." />
-    {/if}
-    <Toggle label="Stay under the first IRMAA tier" bind:checked={() => st.avoidIRMAA !== false, (v) => (st.avoidIRMAA = v)} help="Keeps conversions from raising Medicare premiums two years later." />
+    <Toggle label="Stay under the first IRMAA tier" bind:checked={() => st.avoidIRMAA !== false, (v) => patch({ avoidIRMAA: v })} help="Keeps conversions from raising Medicare premiums two years later." />
   {:else if st.mode === 'fixed-annual'}
     <div class="grid sm:grid-cols-2 gap-3">
-      <Num label="Convert per year" bind:value={st.amount} />
+      <Num label="Convert per year" bind:value={() => st.amount, (v) => patch({ amount: v })} />
       <span></span>
-      <Num label="Start age" kind="int" min={40} max={90} bind:value={st.startAge} />
-      <Num label="End age" kind="int" min={40} max={90} bind:value={st.endAge} />
+      <Num label="Start age" kind="int" min={40} max={90} bind:value={() => st.startAge, (v) => patch({ startAge: v })} />
+      <Num label="End age" kind="int" min={40} max={90} bind:value={() => st.endAge, (v) => patch({ endAge: v })} />
     </div>
     <PerYearConversionEditor />
   {:else if st.mode === 'custom'}
     <PerYearConversionEditor />
   {/if}
   <p class="text-xs text-slate-500">
-    The plan uses your profile for balances, income, state and health coverage. Conversions are taxed at federal and state rates, with Social Security taxation and IRMAA{$activeProfile.health.coverage === 'marketplace' ? ' and the ACA subsidy cliff' : ''} included.
+    The plan uses your profile for balances, income, state and health coverage. Conversions are taxed at federal and state rates, with Social Security taxation and IRMAA included. Health insurance premiums before Medicare are not modeled.
   </p>
 </section>

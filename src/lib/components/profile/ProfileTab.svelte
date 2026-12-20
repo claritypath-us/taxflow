@@ -28,7 +28,7 @@
   const SUBS = $derived(Object.keys($rulesStore?.states?.[$activeProfile.household.state]?.sub_jurisdictions ?? {}));
   const COVERAGE = [
     { value: 'employer', label: 'Employer plan' },
-    { value: 'marketplace', label: 'Private / ACA marketplace (pre-Medicare)' },
+    { value: 'marketplace', label: 'Private / marketplace (pre-Medicare)' },
     { value: 'medicare', label: 'Medicare' },
     { value: 'none', label: 'None / other' },
   ];
@@ -120,8 +120,8 @@
       <Num label="Realized long-term gains" bind:value={$activeProfile.income.longTermGains} />
       <Num label="Realized long-term losses" bind:value={$activeProfile.income.longTermLosses} help="Enter as a positive number. Include any prior-year long-term carryforward." />
       <Num label="Net rental / royalty income" bind:value={$activeProfile.income.rental} />
-      <Num label="Tax-exempt (muni) interest" bind:value={$activeProfile.income.taxExemptInterest} help="Not taxed, but counts toward MAGI, Social Security and ACA." />
-      <Num label="Social Security received (gross)" bind:value={$activeProfile.income.socialSecurityReceived} help="Taxable part is computed; the untaxed part still counts toward ACA / IRMAA MAGI." />
+      <Num label="Tax-exempt (muni) interest" bind:value={$activeProfile.income.taxExemptInterest} help="Not taxed, but counts toward MAGI and Social Security." />
+      <Num label="Social Security received (gross)" bind:value={$activeProfile.income.socialSecurityReceived} help="Taxable part is computed; the untaxed part still counts toward IRMAA MAGI." />
       <Num label="Pension / annuity received" bind:value={$activeProfile.income.pension} />
       <Num label="IRA / 401(k) distributions" bind:value={$activeProfile.income.retirementDistributions} help="Taxable amount, excluding Roth conversions." />
       <Num label="Roth conversions this year" bind:value={$activeProfile.income.rothConversionsThisYear} />
@@ -178,24 +178,15 @@
     </Grid>
   </Section>
 
-  <Section n={6} id="sec-6" title="Health insurance" blurb="Matters before Medicare: income decides your premium credit.">
+  <Section n={6} id="sec-6" title="Health insurance" blurb="Used for HSA eligibility tips. Marketplace premiums and credits are not modeled: real quotes depend on your plan, ZIP code and age.">
     <Grid>
       <Pick label="Coverage today" bind:value={$activeProfile.health.coverage} options={COVERAGE} />
-      {#if $activeProfile.health.coverage === 'marketplace'}
-        <Num label="Benchmark annual premium (household)" bind:value={$activeProfile.health.annualPremium} help="Second-lowest-cost silver plan for your area, before any credit." />
-        <Num label="Covered until age" kind="int" min={50} max={65} bind:value={$activeProfile.health.coveredUntilAge} />
-      {/if}
     </Grid>
-    {#if $activeProfile.health.coverage === 'marketplace'}
-      <Toggle label="Assume enhanced premium credits are in force" bind:checked={$activeProfile.health.enhancedSubsidies}
-        help="Off = the 400%-of-poverty cliff applies. Check current law; this changes a lot." />
-      <Toggle label="Self-employed health insurance deduction applies" bind:checked={$activeProfile.health.selfEmployedHealthInsurance} />
-    {/if}
   </Section>
 
   <Section n={7} id="sec-7" title="Spending & planning assumptions">
     <Grid>
-      <Num label="Annual spending (today's $, excl. pre-65 premiums)" bind:value={$activeProfile.plan.annualSpending} />
+      <Num label="Annual spending (today's $)" bind:value={$activeProfile.plan.annualSpending} />
       <Num label="Plan until age" kind="int" min={70} max={110} bind:value={$activeProfile.plan.planUntilAge} />
       <Num label="Discount rate for NPV" kind="pct" min={0} max={0.08} bind:value={$activeProfile.plan.discountRate} />
       <Pick label="Future tax law" bind:value={$activeProfile.plan.taxLawMode} options={LAW} />

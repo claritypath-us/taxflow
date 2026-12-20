@@ -3,7 +3,6 @@ import { interpret } from '../tax-core/interpreter';
 import type { ScenarioInputs, AccountType } from '../types/scenario';
 import type { YearState, AccountBalances, WithdrawalBreakdown } from '../types/yearState';
 import { calcRMD, rmdStartAge } from './rmd';
-import { acaNetPremium, fplFor } from './aca';
 import {
   annualSSForYear, fraFor, spousalStartAge, spousalTopUp, survivorPayable, taxableSSPortion, EARNINGS_TEST_LIMIT_2026,
 } from './socialSecurity';
@@ -234,12 +233,6 @@ export function simulateYear(
   const mortgageInt = age < (scenario.mortgageEndAge ?? 0) ? (scenario.mortgageInterestAnnual ?? 0) : 0;
   const charity = (scenario.charityAnnual ?? 0) * inflationFactor;
   const oopMedical = (scenario.outOfPocketMedical ?? 0) * inflationFactor * personShare;
-  const wantsACA = (scenario.includeACA ?? false) && taxAge < (scenario.privateInsuranceUntilAge ?? 65);
-  const acaPremium = wantsACA ? (scenario.privateInsurancePremium ?? 0) * inflationFactor * personShare : 0;
-  const householdSize = scenario.spouseAge > 0 && !widowed ? 2 : 1;
-  const acaFor = (magiNow: number) => acaPremium > 0
-    ? acaNetPremium(acaPremium, magiNow, householdSize, year, blendRate, scenario.acaEnhancedSubsidies ?? false)
-    : { netPremium: 0, subsidy: 0, cliffMagi: 0, eligible: false };
 
   // ── Conversion (depends on ordinary income BEFORE conversion) ─────────────
   const initialSSTaxable = taxableSSPortion(ssGross, wages + pension + rmd + interest + qualDiv + rental, 0, fs);
@@ -275,7 +268,6 @@ export function simulateYear(
     // Apply RMD to balances (cash leaves taxDeferred)
     workingBal.taxDeferred -= rmd;
 
-    let aca = acaFor(0);
     const partsNow = (): TaxParts => ({
       wages,
       retirementIncome: pension + rmd + conv + wd.taxDeferred,
@@ -287,14 +279,11 @@ export function simulateYear(
       stateLocalTax: propertyTax + (prev?.stateTax ?? 0.04 * wages),
       mortgageInterest: mortgageInt,
       charity,
-      medical: oopMedical + aca.netPremium,
+      medical: oopMedical,
     });
 
     let taxInputs = buildTaxInputs(scenario, fs, partsNow(), state, taxAge, taxSpouseAge);
     let taxResult = interpret(rules, taxInputs);
-    // Marketplace MAGI includes the untaxed part of Social Security; IRMAA MAGI does not.
-    const acaMagi = () => taxResult.magi + Math.max(0, ssGross - ssTaxable);
-    aca = acaFor(acaMagi());
 
     // ── IRMAA (Medicare surcharge) — based on MAGI from 2 years prior ─────────
     const irmaa = (scenario.includeIRMAA && magiLookback != null && magiLookback >= 0)
@@ -302,7 +291,7 @@ export function simulateYear(
       : { tier: 0, tierLabel: scenario.includeIRMAA ? 'Pre-Medicare' : 'IRMAA off', partBAnnual: 0, partDAnnual: 0, totalAnnual: 0, payers: 0, magiUsed: magiLookback ?? 0 };
 
     let cashIn = wages + pension + ssGross + rmd + rental;
-    let needed = spendingNeeded + taxResult.totalTax + irmaa.totalAnnual + aca.netPremium - cashIn;
+    let needed = spendingNeeded + taxResult.totalTax + irmaa.totalAnnual - cashIn;
 
     // Discretionary withdrawals per scenario.withdrawalOrder — loop until
     // cash need is satisfied (or all accounts are dry) so the gross-up
@@ -331,13 +320,12 @@ export function simulateYear(
           workingBal = newBal;
           wd[acc] += drawn;
           realized += rg;
-          // Recompute tax with updated income (withdrawals feed SS taxation and ACA MAGI)
+          // Recompute tax with updated income (withdrawals feed SS taxation)
           ssTaxable = taxableSSPortion(ssGross, provisional(), 0, fs);
           taxInputs = buildTaxInputs(scenario, fs, partsNow(), state, taxAge, taxSpouseAge);
           taxResult = interpret(rules, taxInputs);
-          aca = acaFor(acaMagi());
           cashIn = wages + pension + ssGross + rmd + rental + wd.taxable + wd.taxDeferred + wd.taxFree;
-          needed = spendingNeeded + taxResult.totalTax + irmaa.totalAnnual + aca.netPremium - cashIn;
+          needed = spendingNeeded + taxResult.totalTax + irmaa.totalAnnual - cashIn;
           progressed = true;
         }
         if (!progressed) break;
@@ -351,13 +339,12 @@ export function simulateYear(
       ssTaxable = newSSTaxable;
       taxInputs = buildTaxInputs(scenario, fs, partsNow(), state, taxAge, taxSpouseAge);
       taxResult = interpret(rules, taxInputs);
-      aca = acaFor(acaMagi());
     }
 
-    // Cash left after spending, taxes and premiums (surplus wages, benefits,
+    // Cash left after spending, taxes and Medicare premiums (surplus wages, benefits,
     // unspent RMDs) is saved to the taxable account.
     const cash = wages + pension + ssGross + rmd + rental + wd.taxable + wd.taxDeferred + wd.taxFree;
-    const surplus = Math.max(0, cash - spendingNeeded - taxResult.totalTax - irmaa.totalAnnual - aca.netPremium);
+    const surplus = Math.max(0, cash - spendingNeeded - taxResult.totalTax - irmaa.totalAnnual);
     workingBal.taxable += surplus;
     workingBal.basis += surplus;
 
@@ -399,9 +386,7 @@ export function simulateYear(
       irmaaTier: irmaa.tier,
       irmaaTierLabel: irmaa.tierLabel,
       irmaaMagiUsed: irmaa.magiUsed,
-      acaNetPremium: aca.netPremium,
-      acaSubsidy: aca.subsidy,
-      totalTax: taxResult.totalTax + irmaa.totalAnnual + aca.netPremium,
+      totalTax: taxResult.totalTax + irmaa.totalAnnual,
       marginalRate: taxResult.marginalRate,
       effectiveRate: taxResult.effectiveTotalRate,
       spendingNeeded,
@@ -410,7 +395,7 @@ export function simulateYear(
       inflationFactor,
     };
 
-    return { ys, marginalRate: taxResult.marginalRate, taxableIncome: taxResult.taxableIncome, magi: taxResult.magi, acaMagi: acaMagi() };
+    return { ys, marginalRate: taxResult.marginalRate, taxableIncome: taxResult.taxableIncome, magi: taxResult.magi };
   }
 
   let result = computeYear(conversion);
@@ -428,17 +413,6 @@ export function simulateYear(
       const spill = result.taxableIncome - ceiling;
       if (spill > 0) {
         conversion = Math.max(0, conversion - spill);
-        result = computeYear(conversion);
-      }
-    }
-    // ACA cliff: when the household sits under 400% FPL without the conversion, don't
-    // let the conversion push MAGI over it (that would forfeit the whole premium credit).
-    const avoidACA = scenario.strategy.avoidACACliff !== false;
-    if (avoidACA && acaPremium > 0 && !(scenario.acaEnhancedSubsidies ?? false) && conversion > 0) {
-      const cliff = fplFor(householdSize, year, blendRate) * 4;
-      for (let i = 0; i < 3 && conversion > 0 && result.acaMagi > cliff; i++) {
-        if (i === 0 && computeYear(0).acaMagi > cliff) break; // already over without converting
-        conversion = Math.max(0, conversion - (result.acaMagi - cliff));
         result = computeYear(conversion);
       }
     }

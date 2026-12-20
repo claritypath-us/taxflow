@@ -64,9 +64,20 @@
   /** Pairs that pay out identically tie, e.g. when a spousal benefit starts the same year either way. */
   const isBest = (p: ClaimPair): boolean => top - p.expectedWealth < 1;
 
-  /** One hue, light to dark: darker leaves more. */
-  const RAMP = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#1b64be'];
-  const shade = (v: number): number => Math.min(4, Math.floor(((v - worst) / Math.max(1, top - worst)) * 5));
+  /** Heat map stops, worst to best: red, yellow, green. All stay light enough for dark text. */
+  const HEAT: Array<[number, number, number]> = [[248, 105, 107], [255, 235, 132], [99, 190, 123]];
+  /**
+   * Colour for a claim choice on the red (loses the most) to green (best) scale.
+   * @param v Expected wealth of the choice.
+   * @returns CSS rgb() colour.
+   */
+  function heat(v: number): string {
+    const t = top - worst < 1 ? 1 : Math.min(1, Math.max(0, (v - worst) / (top - worst)));
+    const k = t * (HEAT.length - 1);
+    const i = Math.min(HEAT.length - 2, Math.floor(k));
+    const f = k - i;
+    return `rgb(${HEAT[i].map((c, n) => Math.round(c + (HEAT[i + 1][n] - c) * f)).join(',')})`;
+  }
 
   /** The pair whose monthly amounts are written out: the one tapped, else a best one. */
   const shown = $derived(picked ?? pairs.find(isBest) ?? null);
@@ -91,9 +102,17 @@
     <p class="text-sm text-slate-600" role="status">{pending ? 'Working out every claim age…' : ''}</p>
   {:else}
     <p class="text-sm text-slate-600">
-      <strong>★ is the best choice.</strong> Every other box shows how much less money you would end up with. Darker is better.
+      <strong>★ is the best choice.</strong> Every other box shows how much less you are expected to end up with than with the ★ choice. For example, <strong>−$73k</strong> means about $73,000 less in total, in today's dollars.
       {#if pending}<span role="status">Updating…</span>{/if}
     </p>
+    <p class="mt-1 text-sm text-slate-600">
+      That total is what you and your heirs would be left with after spending and taxes: savings plus Social Security you collected, averaged over how long {couple ? 'each of you' : 'you'} might live. Waiting pays more per month but starts later, so how long you live decides which choice wins.
+    </p>
+    <div class="mt-2 flex items-center gap-2 text-xs text-slate-600" aria-hidden="true">
+      <span>Loses the most</span>
+      <span class="h-2.5 w-40 rounded" style:background={`linear-gradient(to right, ${HEAT.map(c => `rgb(${c.join(',')})`).join(', ')})`}></span>
+      <span>Best</span>
+    </div>
     <div class="overflow-x-auto mt-3">
       <table class="w-full tabular-nums border-separate border-spacing-px sm:border-spacing-0.5 text-[9px] sm:text-sm">
         <thead>
@@ -112,11 +131,10 @@
               {#each theirs as s (s)}
                 {@const p = at(c, s)}
                 {#if p}
-                  {@const level = shade(p.expectedWealth)}
                   {@const selected = shown?.claimAge === c && shown.spouseClaimAge === s}
                   <td class="p-0">
-                    <button class="w-full sm:min-w-12 h-9 sm:h-10 px-0 whitespace-nowrap rounded cursor-pointer {level > 2 ? 'text-white' : 'text-slate-900'} {selected ? 'ring-2 ring-slate-900' : ''}"
-                      style:background={RAMP[level]} aria-pressed={selected}
+                    <button class="w-full sm:min-w-12 h-9 sm:h-10 px-0 whitespace-nowrap rounded cursor-pointer text-slate-900 {isBest(p) ? 'font-bold' : ''} {selected ? 'ring-2 ring-slate-900' : ''}"
+                      style:background={heat(p.expectedWealth)} aria-pressed={selected}
                       aria-label={`You at ${c}${couple ? `, spouse at ${s}` : ''}: ${isBest(p) ? 'best' : `${usdShort(p.expectedWealth - top)} against the best`}`}
                       onclick={() => (picked = p)}>{#if isBest(p)}★{:else}{usdShort(p.expectedWealth - top).replace('$', narrow ? '' : '$$')}{/if}</button>
                   </td>

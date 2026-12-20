@@ -124,14 +124,6 @@ export interface DeductionsSection {
 /** Section 6 — health insurance. */
 export interface HealthSection {
   coverage: HealthCoverage;
-  /** Household benchmark (second-lowest silver) premium, per year. */
-  annualPremium: number;
-  /** Premium paid until this age (usually 65 → Medicare). */
-  coveredUntilAge: number;
-  /** Assume enhanced (no-cliff) premium tax credits. */
-  enhancedSubsidies: boolean;
-  /** Self-employed health insurance deduction applies. */
-  selfEmployedHealthInsurance: boolean;
 }
 
 /** Section 7 — spending and planning assumptions. */
@@ -218,8 +210,7 @@ export function blankProfile(name = 'New profile'): TaxProfile {
       federalWithheld: 0, stateWithheld: 0,
     },
     health: {
-      coverage: 'employer', annualPremium: 0, coveredUntilAge: 65, enhancedSubsidies: false,
-      selfEmployedHealthInsurance: false,
+      coverage: 'employer',
     },
     plan: {
       annualSpending: 0, inflation: defaultInflationBreakdown(), planUntilAge: 95, discountRate: 0.03,
