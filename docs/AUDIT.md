@@ -33,7 +33,7 @@
 - No AMT computation (warning only), QBI deduction, self-employment tax in totals, credits other than child tax credit, or Medicaid.
 - ACA parameters are 2026 estimates (FPL, applicable percentages) indexed forward; enhanced credits are a toggle. Confirm current law.
 - Social Security: whole-year claim ages; earnings test ignores the higher limit in the year of full retirement age and does not withhold spousal top-ups.
-- Death of a spouse is modeled on the Social Security tab only (the Roth tab assumes both live). The survivor claims the survivor benefit at once (or at 60), pension and wages end with the primary earner, lifespans are independent, IRMAA still uses the joint return from two years before, and there are no child or divorced-spouse benefits. The claim-pair grid samples first deaths every 5 years, so its figures can differ slightly from the single comparison.
+- Death of a spouse is modeled on the Social Security tab only (the Roth tab assumes both live). The survivor claims the survivor benefit at once (or at 60), pension and wages end with the primary earner, lifespans are independent, IRMAA still uses the joint return from two years before, and there are no child or divorced-spouse benefits. The Social Security tab shows only the claim-age grid, at fixed assumptions: heirs pay 22% on pre-tax money, spending falls to 75% after a death, no trust-fund cut, no Roth conversions.
 - Cash left after spending and taxes is saved to the taxable account; 401(k)/HSA contributions are not credited to their own balances in the multi-year plan.
 - IRMAA uses 2025 CMS tables indexed forward.
 - Estate view is informational (exemption comparison only).

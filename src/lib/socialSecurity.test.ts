@@ -4,9 +4,8 @@ import yaml from 'js-yaml';
 import type { TaxRules } from './tax-core/types/taxRules';
 import { fraFor, spousalStartAge, spousalTopUp, ssAtClaimAge, survivorBenefit, survivorPayable } from './sim/socialSecurity';
 import { longevity } from './sim/longevity';
-import { analyzeClaims, analyzePairs, claimAges, claimAgesFor, coupleBenefit, stressClaims, type ClaimAssumptions } from './sim/claimAnalysis';
+import { analyzeClaims, analyzePairs, claimAges, coupleBenefit, type ClaimAssumptions } from './sim/claimAnalysis';
 import { simulatePath } from './sim/simulatePath';
-import { defaultMCConfig } from './sim/returns';
 import { profileFromTemplate } from './profile/fixtures';
 import { profileToScenario } from './profile/adapters';
 
@@ -100,12 +99,6 @@ describe('claim-age comparison', () => {
     const cut = analyzeClaims(base, rules, { ...assumptions, trustFundCut: true }, { sex: 'unspecified', outlook: 'average' }, 2026)!;
     expect(cut.options[0].expectedWealth).toBeLessThan(result.options[0].expectedWealth);
   });
-
-  it('stress-tests every claim age on shared market paths', () => {
-    const rows = stressClaims(base, rules, assumptions, { ...defaultMCConfig(), runs: 20 }, 90, 2026);
-    expect(rows).toHaveLength(9);
-    expect(rows.reduce((s, r) => s + r.winShare, 0)).toBeCloseTo(1);
-  });
 });
 
 describe('spousal benefits', () => {
@@ -146,8 +139,14 @@ describe('spousal benefits', () => {
   it('reports the household benefit and compares every pair of claim ages', () => {
     expect(coupleBenefit(married(), 67)?.household).toBeCloseTo(4500);
     const pairs = analyzePairs(married(), rules, assumptions, { sex: 'unspecified', outlook: 'average' }, 2026);
-    // Your 62-70 against a no-record spouse's 62-67: nothing is gained past full retirement age.
-    expect(pairs).toHaveLength(54);
+    // 62-70 for both, even though this spouse has no work record.
+    expect(pairs).toHaveLength(81);
+    expect(Math.max(...pairs.map(x => x.spouseClaimAge))).toBe(70);
+  });
+
+  it('gives a single filer one entry per claim age', () => {
+    const pairs = analyzePairs(profileToScenario(retiree()), rules, assumptions, { sex: 'unspecified', outlook: 'average' }, 2026);
+    expect(pairs.map(x => x.spouseClaimAge)).toEqual(Array(9).fill(0));
   });
 
   it('ignores the spouse for single filers', () => {
@@ -185,10 +184,8 @@ describe('death of a spouse', () => {
     return profileToScenario(p);
   };
 
-  it('ignores a leftover amount when the spouse has no record, and stops their slider at full retirement age', () => {
+  it('ignores a leftover amount when the spouse has no record', () => {
     expect(couple().spouseSSMonthlyAtFRA).toBe(0);
-    expect(claimAgesFor(couple(), 'spouse').at(-1)).toBe(67);
-    expect(claimAgesFor(couple(), 'you').at(-1)).toBe(70);
   });
 
   it('switches the household to the survivor the year after a death', () => {
@@ -217,14 +214,5 @@ describe('death of a spouse', () => {
       return value(70) - value(62);
     };
     expect(lead('above')).toBeGreaterThan(lead('below'));
-  });
-
-  it('shows the chosen death in the detail years without changing the weighted result', () => {
-    const health = { sex: 'unspecified', outlook: 'average' } as const;
-    const run = (death: ClaimAssumptions['death']) => analyzeClaims(couple(), rules, { ...assumptions, death }, health, 2026)!.options[0];
-    const together = run(null);
-    const alone = run({ who: 'you', age: 75 });
-    expect(alone.expectedWealth).toBeCloseTo(together.expectedWealth);
-    expect(alone.years[20].socialSecurity).toBeLessThan(together.years[20].socialSecurity);
   });
 });

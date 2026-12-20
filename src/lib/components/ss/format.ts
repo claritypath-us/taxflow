@@ -17,6 +17,3 @@ export function usdShort(n: number): string {
   const body = v >= 1e6 ? `${+(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${Math.round(v / 1e3)}k` : `${Math.round(v)}`;
   return `${n <= -0.5 ? '−' : ''}$${body}`;
 }
-
-/** Categorical colors, assigned in fixed order. */
-export const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600'] as const;

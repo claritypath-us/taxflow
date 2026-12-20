@@ -6,10 +6,9 @@
 import type { TaxRules } from '../tax-core/types/taxRules';
 import type { ScenarioInputs } from '../types/scenario';
 import type { YearState } from '../types/yearState';
-import { simulatePath, type ReturnPath } from './simulatePath';
+import { simulatePath } from './simulatePath';
 import { spousalStartAge, spousalTopUp, ssAtClaimAge, survivorBenefit } from './socialSecurity';
 import { longevity, MAX_AGE, type Longevity, type LongevityOutlook, type Sex } from './longevity';
-import { makeRNG, portfolioReturn, sampleAssetReturns, type MonteCarloConfig } from './returns';
 
 /** Calendar year benefits are reduced if the trust fund is not replenished. */
 export const TRUST_FUND_YEAR = 2033;
@@ -28,14 +27,6 @@ export interface ClaimAssumptions {
   includeRoth: boolean;
   /** Couples: share of spending that continues after the first death. */
   survivorSpendingPct?: number;
-  /** Couples: show the year-by-year detail for this death instead of both living on. */
-  death?: DeathCase | null;
-}
-
-/** One partner dying first. `age` is that person's own age in their last year. */
-export interface DeathCase {
-  who: 'you' | 'spouse';
-  age: number;
 }
 
 /** Health inputs for life expectancy. */
@@ -108,7 +99,7 @@ export interface ClaimOption {
   survivorMonthly: number;
   /** Couple's monthly benefits in today's dollars once both have claimed; null when unmarried. */
   couple: CoupleBenefit | null;
-  /** Year-by-year detail: both partners alive, or the chosen death case. */
+  /** Year-by-year detail with both partners alive. */
   years: ClaimYear[];
   /**
    * Money left if you live to each age in `ClaimAnalysis.life.deaths`. For
@@ -137,28 +128,12 @@ export interface ClaimAnalysis {
 /**
  * Claim ages still open to someone of `currentAge`.
  * @param currentAge Age today.
- * @param last Latest age worth claiming at.
- * @returns Whole ages from 62 (or today) through `last`; empty past 70.
+ * @returns Whole ages from 62 (or today) through 70; empty past 70.
  */
-export function claimAges(currentAge: number, last = 70): number[] {
+export function claimAges(currentAge: number): number[] {
   const out: number[] = [];
-  const end = Math.max(last, Math.min(70, currentAge));
-  for (let a = Math.max(62, currentAge); a <= end; a++) out.push(a);
+  for (let a = Math.max(62, currentAge); a <= 70; a++) out.push(a);
   return out;
-}
-
-/**
- * Claim ages worth comparing for one partner. Someone with no work record only
- * collects a spousal benefit, which stops growing at full retirement age.
- * @param s Scenario.
- * @param who Which partner.
- * @returns Ages for the slider.
- */
-export function claimAgesFor(s: ScenarioInputs, who: 'you' | 'spouse'): number[] {
-  const [age, own, other, fra] = who === 'you'
-    ? [s.currentAge, s.ssMonthlyAtFRA, s.spouseSSMonthlyAtFRA, s.ssFRA ?? 67]
-    : [s.spouseAge, s.spouseSSMonthlyAtFRA, s.ssMonthlyAtFRA, s.spouseSSFRA ?? 67];
-  return claimAges(age, isCouple(s) && own <= 0 && other > 0 ? Math.ceil(fra) : 70);
 }
 
 /**
@@ -182,8 +157,6 @@ export function claimScenario(base: ScenarioInputs, a: ClaimAssumptions, claimAg
     strategy: a.includeRoth ? base.strategy : { mode: 'none' },
     planUntilAge: Math.max(until, base.currentAge),
     survivorSpendingPct: a.survivorSpendingPct,
-    deathAge: a.death?.who === 'you' ? a.death.age : undefined,
-    spouseDeathAge: a.death?.who === 'spouse' ? a.death.age : undefined,
   };
 }
 
@@ -248,7 +221,7 @@ function runClaim(
   if (!spouseLife) return { years: jointYears, outcome: life.deaths.map((_, i) => jointYears[i]?.wealth ?? 0) };
 
   /** Continue the joint path after `who` dies in year index `i`. */
-  const branch = (who: DeathCase['who'], i: number): ClaimYear[] => {
+  const branch = (who: 'you' | 'spouse', i: number): ClaimYear[] => {
     if (i >= joint.length - 1) return jointYears;
     const s = who === 'you'
       ? { ...scenario, deathAge: scenario.currentAge + i }
@@ -267,11 +240,7 @@ function runClaim(
     return sum + d.p * (path[Math.max(i, k)]?.wealth ?? 0);
   }, 0));
 
-  const death = a.death;
-  const years = death
-    ? branch(death.who, Math.max(0, death.age - (death.who === 'you' ? scenario.currentAge : scenario.spouseAge)))
-    : jointYears;
-  return { years, outcome };
+  return { years: jointYears, outcome };
 }
 
 /**
@@ -292,7 +261,7 @@ export function analyzeClaims(
   startYear: number,
   step = 1,
 ): ClaimAnalysis | null {
-  const ages = claimAgesFor(base, 'you');
+  const ages = claimAges(base.currentAge);
   if (ages.length === 0) return null;
   const life = longevity(base.currentAge, health.sex, health.outlook);
   const spouseLife = isCouple(base)
@@ -301,7 +270,7 @@ export function analyzeClaims(
   // Long enough for whichever partner could live longest, on your age scale.
   const until = spouseLife ? base.currentAge + Math.max(life.deaths.length, spouseLife.deaths.length) - 1 : MAX_AGE;
   const options: ClaimOption[] = ages.map(claimAge => {
-    const scenario = claimScenario(base, { ...a, death: null }, claimAge, until);
+    const scenario = claimScenario(base, a, claimAge, until);
     const { years, outcome } = runClaim(scenario, rules, a, life, spouseLife, startYear, step);
     return {
       claimAge,
@@ -333,11 +302,11 @@ export interface ClaimPair {
  * Compare every combination of the two claim ages, weighted by both lifespans.
  * @param base Scenario derived from the profile.
  * @param rules Tax rules.
- * @param a Tab assumptions.
+ * @param a Assumptions.
  * @param health Life tables and health for you and your spouse.
  * @param startYear Calendar year of the current ages.
- * @param step Spacing of simulated first-death years; coarser than the single comparison.
- * @returns One entry per pair; empty when unmarried or either has no claim age left.
+ * @returns One entry per pair; for someone unmarried, one per claim age with
+ *   `spouseClaimAge` 0. Empty when there is no claim age left.
  */
 export function analyzePairs(
   base: ScenarioInputs,
@@ -345,91 +314,11 @@ export function analyzePairs(
   a: ClaimAssumptions,
   health: HouseholdHealth,
   startYear: number,
-  step = 5,
 ): ClaimPair[] {
-  if (!isCouple(base)) return [];
-  return claimAgesFor(base, 'spouse').flatMap(spouseClaimAge => {
-    const result = analyzeClaims({ ...base, spouseSSClaimAge: spouseClaimAge }, rules, { ...a, death: null }, health, startYear, step);
+  const couple = isCouple(base);
+  return (couple ? claimAges(base.spouseAge) : [0]).flatMap(spouseClaimAge => {
+    const scenario = couple ? { ...base, spouseSSClaimAge: spouseClaimAge } : base;
+    const result = analyzeClaims(scenario, rules, a, health, startYear);
     return (result?.options ?? []).map(o => ({ claimAge: o.claimAge, spouseClaimAge, expectedWealth: o.expectedWealth }));
-  });
-}
-
-/**
- * First age at death from which `later` leaves more than `earlier` and stays ahead.
- * @param later Option that claims later.
- * @param earlier Option that claims earlier.
- * @param ages Ages matching the two `outcome` arrays.
- * @returns Break-even age, or null if it never catches up.
- */
-export function breakEvenAge(later: ClaimOption, earlier: ClaimOption, ages: number[]): number | null {
-  let age: number | null = null;
-  for (let i = ages.length - 1; i >= 0; i--) {
-    if (later.outcome[i] <= earlier.outcome[i]) break;
-    age = ages[i];
-  }
-  // Ahead from the very first year means there is no crossing to report.
-  return age === ages[0] ? null : age;
-}
-
-/** Outcome of one claim age across random markets. */
-export interface StressRow {
-  claimAge: number;
-  /** Share of market paths where this age leaves the most. */
-  winShare: number;
-  /** Share of market paths where spending could not be fully funded. */
-  shortfallShare: number;
-  p10Wealth: number;
-  medianWealth: number;
-}
-
-/**
- * Replay every claim age over the same random market paths.
- * @param base Scenario derived from the profile.
- * @param rules Tax rules.
- * @param a Tab assumptions.
- * @param mc Return model, stock allocation, seed and path count.
- * @param deathAge Age at which outcomes are measured.
- * @param startYear Calendar year of the current age.
- * @param onProgress Progress callback, 0-1.
- * @returns One row per claim age.
- */
-export function stressClaims(
-  base: ScenarioInputs,
-  rules: TaxRules,
-  a: ClaimAssumptions,
-  mc: MonteCarloConfig,
-  deathAge: number,
-  startYear: number,
-  onProgress?: (pct: number) => void,
-): StressRow[] {
-  const ages = claimAgesFor(base, 'you');
-  const horizon = Math.max(1, deathAge - base.currentAge + 1);
-  const rng = makeRNG(mc.seed);
-  const wealth: number[][] = ages.map(() => []);
-  const wins = ages.map(() => 0);
-  const shorts = ages.map(() => 0);
-  for (let run = 0; run < mc.runs; run++) {
-    const path: ReturnPath = { taxDeferred: [], taxFree: [], taxable: [] };
-    for (let i = 0; i < horizon; i++) {
-      const s = sampleAssetReturns(rng, mc.returnModel);
-      path.taxDeferred.push(portfolioReturn(mc.allocation.taxDeferred, s) + a.returnShift);
-      path.taxFree.push(portfolioReturn(mc.allocation.taxFree, s) + a.returnShift);
-      path.taxable.push(portfolioReturn(mc.allocation.taxable, s) + a.returnShift);
-    }
-    let best = 0;
-    ages.forEach((claimAge, k) => {
-      const sim = simulatePath(claimScenario(base, a, claimAge, deathAge), rules, { startYear, returnPath: path });
-      const years = toClaimYears(sim.years, a.heirTaxRate);
-      wealth[k].push(years[years.length - 1].wealth);
-      if (years.some(y => y.shortfall > 1)) shorts[k]++;
-      if (wealth[k][run] > wealth[best][run]) best = k;
-    });
-    wins[best]++;
-    onProgress?.((run + 1) / mc.runs);
-  }
-  return ages.map((claimAge, k) => {
-    const sorted = [...wealth[k]].sort((x, y) => x - y);
-    const at = (p: number): number => sorted[Math.round((sorted.length - 1) * p)] ?? 0;
-    return { claimAge, winShare: wins[k] / mc.runs, shortfallShare: shorts[k] / mc.runs, p10Wealth: at(0.1), medianWealth: at(0.5) };
   });
 }
