@@ -203,4 +203,16 @@ describe('2025–2026 law (OBBBA) and fixes from the Dec 2026 audit', () => {
     expect(r.marginalRate).toBeLessThanOrEqual(0.22);
     expect(y.agi).toBeCloseTo(r.agi, -1);
   });
+
+  it('nets heir tax on pre-tax money out of the Roth comparison', () => {
+    const p = profileFromTemplate('retired-hnw');
+    const c = compare(profileToScenario(p), rules, { startYear: 2026 });
+    for (const path of [c.withStrategy, c.withoutStrategy]) {
+      const gross = path.endingTotalBalanceReal;
+      const share = path.endingTaxDeferred / path.endingTotalBalance;
+      expect(path.endingNetOfHeirTaxReal).toBeCloseTo(gross * (1 - 0.22 * share), 0);
+    }
+    // Converting shrinks the pre-tax balance, so it gains more once heirs' tax is counted.
+    expect(c.delta.endingNetOfHeirTaxReal).toBeGreaterThan(c.delta.endingTotalBalanceReal);
+  });
 });

@@ -5,7 +5,7 @@
 
   $: c = $comparisonStore;
   $: paysMoreTax = c != null && c.delta.lifetimeTaxNPV > 0;
-  $: gainsNW = c != null && c.delta.endingTotalBalanceReal > 0;
+  $: gainsNW = c != null && c.delta.endingNetOfHeirTaxReal > 0;
   $: worthIt = c != null && gainsNW; // headline judgment
 </script>
 
@@ -14,7 +14,7 @@
     <span class="caret">{open ? '▼' : '▶'}</span>
     <span class="lbl">How to read this</span>
     {#if c}
-      <span class="verdict" class:good={worthIt} class:bad={c.delta.endingTotalBalanceReal < 0 && c.delta.lifetimeTaxNPV > 0}>
+      <span class="verdict" class:good={worthIt} class:bad={c.delta.endingNetOfHeirTaxReal < 0 && c.delta.lifetimeTaxNPV > 0}>
         {#if c.withStrategy.totalConverted <= 0}
           No conversions in this plan
         {:else if worthIt && paysMoreTax}

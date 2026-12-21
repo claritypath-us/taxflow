@@ -61,7 +61,7 @@
       <div class="card">
         <h3 class="text-xs uppercase tracking-wide text-slate-500">Extra money at age {endAge}</h3>
         <p class="text-2xl font-bold tabular-nums mt-1 {r.endingBalanceDelta.p50 >= 0 ? 'text-emerald-700' : 'text-red-700'}">{r.endingBalanceDelta.p50 >= 0 ? '+' : ''}{fmt(r.endingBalanceDelta.p50)}</p>
-        <p class="text-xs text-slate-500 mt-1">Typical result, versus no conversions, in today's dollars. {spread(r.endingBalanceDelta)}.</p>
+        <p class="text-xs text-slate-500 mt-1">Typical result, versus no conversions, in today's dollars, with pre-tax money counted after a 22% heir tax. {spread(r.endingBalanceDelta)}.</p>
       </div>
       <div class="card">
         <h3 class="text-xs uppercase tracking-wide text-slate-500">Lifetime tax paid, change</h3>

@@ -136,7 +136,7 @@
       .append('title')
       .text(p => [
         `Conversion lever: ${fmt(p.amount)}`,
-        `Terminal real NW: ${fmt(p.terminalNWReal)}`,
+        `Money left (after heir tax): ${fmt(p.terminalNWReal)}`,
         `Lifetime tax NPV: ${fmt(p.lifetimeTaxNPV)}`,
         `Lifetime IRMAA: ${fmt(p.lifetimeIRMAA)}`,
         `Total converted: ${fmt(p.totalConverted)}`,
@@ -154,7 +154,7 @@
     g.append('text')
       .attr('transform', `translate(-55,${innerH / 2}) rotate(-90)`)
       .attr('text-anchor', 'middle').attr('font-size', 10).attr('fill', '#2a4d8f')
-      .text(simple ? 'Wealth at 95 (left)' : 'Terminal real NW (left)');
+      .text(simple ? 'Wealth at 95 (left)' : 'Money left, after heir tax (left)');
     g.append('text')
       .attr('transform', `translate(${innerW + 55},${innerH / 2}) rotate(-90)`)
       .attr('text-anchor', 'middle').attr('font-size', 10).attr('fill', '#d97706')

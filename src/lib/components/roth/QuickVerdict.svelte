@@ -15,7 +15,7 @@
   $: sw = $sweepStore;
   $: planAge = $scenarioStore.planUntilAge;
   $: paysMore = c != null && c.delta.lifetimeTaxNPV > 0;
-  $: gainsNW = c != null && c.delta.endingTotalBalanceReal > 0;
+  $: gainsNW = c != null && c.delta.endingNetOfHeirTaxReal > 0;
   $: noConversions = c != null && c.withStrategy.totalConverted <= 0;
 
   function useSuggested() {
@@ -29,14 +29,14 @@
 
 {#if c}
   <div class="verdict-wrap">
-    <div class="verdict-banner" class:good={!noConversions && c.delta.endingTotalBalanceReal > 0} class:neutral={noConversions || (!gainsNW && !paysMore)}>
+    <div class="verdict-banner" class:good={!noConversions && c.delta.endingNetOfHeirTaxReal > 0} class:neutral={noConversions || (!gainsNW && !paysMore)}>
       {#if noConversions}
         <div class="badge neutral">No conversions</div>
         <p>This strategy converts nothing, so it matches doing nothing. Pick an amount or a bracket to compare.</p>
       {:else if gainsNW && paysMore}
         <div class="badge good">✓ Worth it</div>
         <p>You pay <strong>{fmt(c.delta.lifetimeTaxNPV)} more</strong> in total tax over the plan, but end up
-        <strong>{fmt(c.delta.endingTotalBalanceReal)} wealthier</strong> at {planAge} — that's the textbook sign a conversion is working.</p>
+        <strong>{fmt(c.delta.endingNetOfHeirTaxReal)} wealthier</strong> at {planAge} — that's the textbook sign a conversion is working.</p>
       {:else if gainsNW && !paysMore}
         <div class="badge good">✓ Clear win</div>
         <p><strong>Less total tax AND more money</strong> left at {planAge}.</p>
@@ -53,13 +53,13 @@
       <div class="card">
         <div class="title">Money left at {planAge}</div>
         <div class="rows">
-          <div class="r"><span>With conversions</span><span class="val">{fmt(c.withStrategy.endingTotalBalanceReal)}</span></div>
-          <div class="r"><span>Doing nothing</span><span class="val">{fmt(c.withoutStrategy.endingTotalBalanceReal)}</span></div>
-          <div class="r delta {c.delta.endingTotalBalanceReal >= 0 ? 'good' : 'bad'}">
-            <span>You end up</span><span class="val">{c.delta.endingTotalBalanceReal >= 0 ? '+' : ''}{fmt(c.delta.endingTotalBalanceReal)}</span>
+          <div class="r"><span>With conversions</span><span class="val">{fmt(c.withStrategy.endingNetOfHeirTaxReal)}</span></div>
+          <div class="r"><span>Doing nothing</span><span class="val">{fmt(c.withoutStrategy.endingNetOfHeirTaxReal)}</span></div>
+          <div class="r delta {c.delta.endingNetOfHeirTaxReal >= 0 ? 'good' : 'bad'}">
+            <span>You end up</span><span class="val">{c.delta.endingNetOfHeirTaxReal >= 0 ? '+' : ''}{fmt(c.delta.endingNetOfHeirTaxReal)}</span>
           </div>
         </div>
-        <div class="footer">In today's dollars. Higher is better.</div>
+        <div class="footer">In today's dollars, with pre-tax accounts counted after the 22% tax heirs would pay. Higher is better.</div>
       </div>
 
       <div class="card">

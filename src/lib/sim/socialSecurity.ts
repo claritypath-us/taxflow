@@ -80,9 +80,9 @@ export interface ClaimRecord {
 
 /**
  * Monthly spousal top-up on a partner's record: half the partner's
- * full-retirement-age benefit, less the person's own. Delayed credits on the
- * person's own benefit count against it, and waiting past full retirement age
- * adds nothing. Starting early reduces it by 25/36% a month for 36 months and
+ * full-retirement-age benefit, less the person's own full-retirement-age
+ * benefit. Delayed credits do not count against it (SSA compares against the
+ * primary insurance amount), and waiting past full retirement age adds nothing. Starting early reduces it by 25/36% a month for 36 months and
  * 5/12% beyond.
  * @param own The person receiving the top-up.
  * @param partnerPia Partner's benefit at full retirement age.
@@ -91,7 +91,7 @@ export interface ClaimRecord {
  */
 export function spousalTopUp(own: ClaimRecord, partnerPia: number, startAge: number): number {
   if (startAge < 62) return 0;
-  const excess = Math.max(0, 0.5 * partnerPia - Math.max(own.pia, ssAtClaimAge(own.pia, own.claimAge, own.fra)));
+  const excess = Math.max(0, 0.5 * partnerPia - own.pia);
   const early = Math.max(0, (own.fra - startAge) * 12);
   const reduction = Math.min(early, 36) * (25 / 36 / 100) + Math.max(0, early - 36) * (5 / 12 / 100);
   return excess * (1 - reduction);

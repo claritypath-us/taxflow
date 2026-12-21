@@ -26,7 +26,7 @@
    - Pre-Medicare marketplace insurance and the ACA subsidy cliff were absent. Added, then removed again (Dec 2026): real premiums are too personal to estimate and the numbers risked misleading users.
    - NIIT excluded short-term gains. Fixed.
 5. **ef-talaivaa** is a standalone frontier tool; it had no notion of account type or tax drag. The frontier tool was carried into TAXFLOW and later removed to keep the app to tax strategy.
-6. **Not carried over:** Sankey / budget pie views from tax-talaivaa (components are in `components/tax/` but not wired), per-lever slider UI (replaced by the profile + what-if sliders).
+6. **Not carried over:** Sankey / budget pie views from tax-talaivaa (the unused components were deleted in Dec 2026), per-lever slider UI (replaced by the profile + what-if sliders).
 
 ## Known limits in TAXFLOW (planning-grade, not filing-grade)
 - State tax starts from federal taxable income less exclusions; state-specific deductions/credits are not modeled. NJ exclusion is approximated.
@@ -36,8 +36,8 @@
 - Death of a spouse is modeled on the Social Security tab only (the Roth tab assumes both live). The survivor claims the survivor benefit at once (or at 60), pension and wages end with the primary earner, lifespans are independent, IRMAA still uses the joint return from two years before, and there are no child or divorced-spouse benefits. The Social Security tab shows the claim-age grid as a red-to-green heat map, at fixed assumptions: heirs pay 22% on pre-tax money, spending falls to 75% after a death, no trust-fund cut, no Roth conversions.
 - Cash left after spending and taxes is saved to the taxable account; 401(k)/HSA contributions are not credited to their own balances in the multi-year plan.
 - IRMAA uses 2025 CMS tables indexed forward.
-- The Roth tab compares ending balances with pre-tax and Roth dollars counted alike; it does not net out the tax still owed on pre-tax money (the Social Security tab does, at 22%). This understates the value of conversions for heirs.
-- The spousal top-up nets out delayed credits on the receiver's own benefit (see `spousalTopUp`).
+- The Roth tab's "money left" verdicts, sweep optimum and Monte Carlo delta count pre-tax money after a 22% heir tax (`HEIR_TAX_RATE`), like the Social Security tab. Gross balances are still shown in the year-by-year views.
+- The spousal top-up is half the partner's full-retirement-age benefit less the receiver's own PIA; delayed credits do not reduce it.
 - Estate view is informational (exemption comparison only).
 
 # Calculation audit of TAXFLOW (Dec 2026)

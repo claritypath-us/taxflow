@@ -20,6 +20,8 @@ export interface SimulationPath {
   endingTaxable: number;
   endingTotalBalance: number;
   endingTotalBalanceReal: number; // terminal balance in today's $
+  /** Terminal balance in today's $ after the income tax heirs would owe on pre-tax money. */
+  endingNetOfHeirTaxReal: number;
 
   yearsUntilDepletion: number | null; // null if accounts never deplete
   largestSingleYearTax: number;

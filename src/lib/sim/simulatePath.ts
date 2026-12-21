@@ -4,6 +4,9 @@ import type { SimulationPath } from '../types/path';
 import type { YearState } from '../types/yearState';
 import { simulateYear, type YearReturns } from './simulateYear';
 
+/** Income-tax rate heirs are assumed to pay on inherited pre-tax money. */
+export const HEIR_TAX_RATE = 0.22;
+
 export interface ReturnPath {
   taxDeferred: number[];
   taxFree: number[];
@@ -117,6 +120,7 @@ export function simulatePath(
     endingTaxable: last.close.taxable,
     endingTotalBalance,
     endingTotalBalanceReal: endingTotalBalance / last.inflationFactor,
+    endingNetOfHeirTaxReal: (endingTotalBalance - last.close.taxDeferred * HEIR_TAX_RATE) / last.inflationFactor,
     yearsUntilDepletion,
     largestSingleYearTax,
     largestSingleYearTaxAge,

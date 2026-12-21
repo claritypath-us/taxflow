@@ -34,16 +34,16 @@
     </div>
 
     <div class="card">
-      <div class="title">Terminal real net worth (today's $)</div>
+      <div class="title">Money left at the end (today's $)</div>
       <div class="rows">
-        <div class="r"><span class="lbl">With strategy</span><span class="val">{fmt(c.withStrategy.endingTotalBalanceReal)}</span></div>
-        <div class="r"><span class="lbl">Without (baseline)</span><span class="val">{fmt(c.withoutStrategy.endingTotalBalanceReal)}</span></div>
-        <div class="r delta {deltaCls(c.delta.endingTotalBalanceReal, 'higher')}">
+        <div class="r"><span class="lbl">With strategy</span><span class="val">{fmt(c.withStrategy.endingNetOfHeirTaxReal)}</span></div>
+        <div class="r"><span class="lbl">Without (baseline)</span><span class="val">{fmt(c.withoutStrategy.endingNetOfHeirTaxReal)}</span></div>
+        <div class="r delta {deltaCls(c.delta.endingNetOfHeirTaxReal, 'higher')}">
           <span class="lbl">Δ</span>
-          <span class="val">{c.delta.endingTotalBalanceReal >= 0 ? '+' : ''}{fmt(c.delta.endingTotalBalanceReal)}</span>
+          <span class="val">{c.delta.endingNetOfHeirTaxReal >= 0 ? '+' : ''}{fmt(c.delta.endingNetOfHeirTaxReal)}</span>
         </div>
       </div>
-      <div class="footer">Higher is better — purchasing power left at plan horizon</div>
+      <div class="footer">Higher is better — pre-tax accounts counted after a 22% heir tax</div>
     </div>
 
     <div class="card">

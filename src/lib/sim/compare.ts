@@ -11,6 +11,7 @@ export interface ComparisonDelta {
   totalRMD: number;             // typically negative (conversions reduce RMDs)
   endingTotalBalance: number;
   endingTotalBalanceReal: number;
+  endingNetOfHeirTaxReal: number;
   endingTaxFree: number;
   endingTaxDeferred: number;
 }
@@ -55,6 +56,7 @@ export function compare(
     totalRMD: withStrategy.totalRMD - withoutStrategy.totalRMD,
     endingTotalBalance: withStrategy.endingTotalBalance - withoutStrategy.endingTotalBalance,
     endingTotalBalanceReal: withStrategy.endingTotalBalanceReal - withoutStrategy.endingTotalBalanceReal,
+    endingNetOfHeirTaxReal: withStrategy.endingNetOfHeirTaxReal - withoutStrategy.endingNetOfHeirTaxReal,
     endingTaxFree: withStrategy.endingTaxFree - withoutStrategy.endingTaxFree,
     endingTaxDeferred: withStrategy.endingTaxDeferred - withoutStrategy.endingTaxDeferred,
   };

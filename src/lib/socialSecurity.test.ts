@@ -111,9 +111,9 @@ describe('spousal benefits', () => {
     expect(spousalTopUp(own(2000, 67), 3000, 67)).toBe(0);
   });
 
-  it('adds nothing for waiting, and nets out delayed credits', () => {
+  it('adds nothing for waiting, and delayed credits do not reduce it', () => {
     expect(spousalTopUp(own(0, 70), 3000, 70)).toBeCloseTo(1500);
-    expect(spousalTopUp(own(1000, 70), 3000, 70)).toBeCloseTo(260);
+    expect(spousalTopUp(own(1000, 70), 3000, 70)).toBeCloseTo(500);
   });
 
   it('waits until both partners have claimed', () => {

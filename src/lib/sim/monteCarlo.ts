@@ -123,7 +123,7 @@ export function runMonteCarlo(
     endingTaxFrees.push(path.endingTaxFree);
     depletionAges.push(path.yearsUntilDepletion != null ? scenario.currentAge + path.yearsUntilDepletion : null);
 
-    const endDelta = path.endingTotalBalanceReal - baselinePath.endingTotalBalanceReal;
+    const endDelta = path.endingNetOfHeirTaxReal - baselinePath.endingNetOfHeirTaxReal;
     endingBalanceDeltas.push(endDelta);
     lifetimeTaxDeltas.push(path.lifetimeTaxNPV - baselinePath.lifetimeTaxNPV);
     if (endDelta > 0) strategyWins++;

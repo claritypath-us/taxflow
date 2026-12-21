@@ -77,7 +77,7 @@ export function sweepConversion(
     points.push({
       amount,
       lifetimeTaxNPV: path.lifetimeTaxNPV,
-      terminalNWReal: path.endingTotalBalanceReal,
+      terminalNWReal: path.endingNetOfHeirTaxReal,
       totalConverted: path.totalConverted,
       lifetimeIRMAA: path.lifetimeIRMAA,
     });
