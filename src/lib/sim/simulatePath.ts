@@ -2,8 +2,9 @@ import type { TaxRules } from '../tax-core/types/taxRules';
 import type { ScenarioInputs } from '../types/scenario';
 import type { SimulationPath } from '../types/path';
 import type { YearState } from '../types/yearState';
-import { simulateYear, type YearReturns } from './simulateYear';
-import { quotesReady } from './healthPremium';
+import { simulateYear, type HealthAnchor, type YearReturns } from './simulateYear';
+import { coverageIn } from './healthPremium';
+import { blendedInflationRate } from './inflation';
 
 /** Income-tax rate heirs are assumed to pay on inherited pre-tax money. */
 export const HEIR_TAX_RATE = 0.22;
@@ -35,13 +36,21 @@ function synthesizePreSimMAGI(scenario: ScenarioInputs): number {
 }
 
 /**
- * Gap between the household's stated MAGI and what the plan works out for the
- * first year without converting (see `baselineMagi`).
+ * First-year premium already inside annual spending, and the gap between the
+ * household's stated MAGI and what the plan works out (see `baselineMagi`).
  */
-function firstYearMagiShift(scenario: ScenarioInputs, ctx: Parameters<typeof simulateYear>[2]): number {
-  if (!scenario.baselineMagi || !quotesReady(scenario.healthQuotes)) return 0;
-  const first = simulateYear(null, { ...scenario, strategy: { mode: 'none' } }, ctx);
-  return first.subsidyLimit > 0 ? scenario.baselineMagi - first.marketplaceMagi : 0;
+function healthAnchor(scenario: ScenarioInputs, ctx: Parameters<typeof simulateYear>[2]): HealthAnchor {
+  const none: HealthAnchor = { magiShift: 0, premium: 0 };
+  const now = coverageIn(scenario, ctx.startYear, ctx.startYear, blendedInflationRate(scenario.inflation));
+  if (!now) return none;
+  const firstMagi = (h: HealthAnchor): number =>
+    simulateYear(null, { ...scenario, strategy: { mode: 'none' } }, ctx, undefined, undefined, h).marketplaceMagi;
+  const l = scenario.healthLookup;
+  let premium = 0;
+  if (l) { if (l.inSpending) premium = now.premium(l.magi || firstMagi(none)); }
+  else if (scenario.healthQuotes?.inSpending) premium = scenario.healthQuotes.premiumMonthly * 12;
+  const magiShift = scenario.baselineMagi ? scenario.baselineMagi - firstMagi({ magiShift: 0, premium }) : 0;
+  return { magiShift, premium };
 }
 
 export function simulatePath(
@@ -60,7 +69,7 @@ export function simulatePath(
   let prev: YearState | null = years[years.length - 1] ?? null;
   const horizon = Math.max(1, effectiveScenario.planUntilAge - effectiveScenario.currentAge + 1);
 
-  const magiShift = firstYearMagiShift(effectiveScenario, ctx);
+  const health = healthAnchor(effectiveScenario, ctx);
   const seedMAGI = synthesizePreSimMAGI(effectiveScenario);
   const magiHistory: number[] = years.map(y => y.magi); // index = sim year (0-based)
 
@@ -74,7 +83,7 @@ export function simulatePath(
       };
     }
     const magiLookback = i >= 2 ? magiHistory[i - 2] : seedMAGI;
-    const ys = simulateYear(prev, effectiveScenario, ctx, overrideReturns, magiLookback, magiShift);
+    const ys = simulateYear(prev, effectiveScenario, ctx, overrideReturns, magiLookback, health);
     years.push(ys);
     magiHistory.push(ys.magi);
     prev = ys;

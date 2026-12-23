@@ -18,7 +18,7 @@ function couple(): TaxProfile {
   p.benefits = { ...p.benefits, ssMonthlyAtFRA: 3000, spouseSSMonthlyAtFRA: 1500 };
   p.accounts = { ...p.accounts, taxDeferred: 1200000, roth: 100000, taxable: 700000, taxableBasis: 500000 };
   p.plan = { ...p.plan, annualSpending: 80000 };
-  p.health = { coverage: 'marketplace', quotes };
+  p.health = { ...p.health, coverage: 'marketplace', source: 'typed', quotes };
   p.plans.rothStrategy = { mode: 'none' };
   return p;
 }

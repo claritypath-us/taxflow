@@ -2,6 +2,7 @@ import type { ScenarioInputs as TaxLevers } from '../tax-core/types/taxRules';
 import type { ScenarioInputs } from '../types/scenario';
 import { fraFor } from '../sim/socialSecurity';
 import { quotesReady } from '../sim/healthPremium';
+import { resolveLookup, type RateFile } from '../sim/marketplaceRates';
 import { PLAN_YEAR, type TaxProfile } from './types';
 
 /**
@@ -67,15 +68,32 @@ export function profileToTaxLevers(p: TaxProfile, overrides: TaxLevers = {}): Ta
 }
 
 /**
+ * Whether premiums come from published prices, which cover one state.
+ * @param p Profile.
+ */
+export function usesLookup(p: TaxProfile): boolean {
+  return p.household.state === 'GA' && p.health.source === 'lookup';
+}
+
+/**
  * Map the profile onto the multi-year Roth simulator's scenario.
  * @param p Profile.
+ * @param rates Published marketplace prices, once loaded.
  * @returns Scenario inputs for `simulatePath()` / `compare()`.
  */
-export function profileToScenario(p: TaxProfile): ScenarioInputs {
+export function profileToScenario(p: TaxProfile, rates: RateFile | null = null): ScenarioInputs {
   const { household: h, benefits: b, accounts: a, deductions: d, plan: pl, health: hl } = p;
-  const quotes = hl.coverage === 'marketplace' && quotesReady(hl.quotes) ? hl.quotes : undefined;
-  const age = primaryAge(p);
   const sAge = spouseAge(p);
+  const buys = hl.coverage === 'marketplace';
+  const lookup = usesLookup(p);
+  const healthLookup = buys && lookup && rates
+    ? resolveLookup(
+      rates, hl.choice,
+      { people: 1 + (sAge > 0 || h.filingStatus === 'married_filing_jointly' ? 1 : 0) + h.dependents, eligible: h.filingStatus !== 'married_filing_separately' },
+      { magi: hl.quotes.magi, inSpending: hl.quotes.inSpending },
+    ) : undefined;
+  const quotes = buys && !lookup && quotesReady(hl.quotes) ? hl.quotes : undefined;
+  const age = primaryAge(p);
   return {
     currentAge: age,
     spouseAge: sAge,
@@ -123,8 +141,9 @@ export function profileToScenario(p: TaxProfile): ScenarioInputs {
     mortgageEndAge: d.mortgageEndAge,
     charityAnnual: d.charity,
     outOfPocketMedical: d.outOfPocketMedical,
+    healthLookup,
     healthQuotes: quotes,
-    baselineMagi: quotes?.magi,
+    baselineMagi: (healthLookup ?? quotes)?.magi || undefined,
   };
 }
 

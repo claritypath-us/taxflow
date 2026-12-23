@@ -1,5 +1,5 @@
 import type { FilingStatus } from '../tax-core/types/taxRules';
-import type { HealthQuotes } from '../sim/healthPremium';
+import type { HealthLookup, HealthQuotes } from '../sim/healthPremium';
 
 export type AccountType = 'taxDeferred' | 'taxFree' | 'taxable';
 
@@ -177,7 +177,11 @@ export interface ScenarioInputs {
   charityAnnual?: number;
   /** Unreimbursed medical out-of-pocket (itemized above 7.5% of AGI), today's $. */
   outOfPocketMedical?: number;
-  /** The user's own marketplace quotes; absent = premiums before Medicare are not modeled. */
+  /**
+   * Premiums before Medicare: published prices, or else the user's typed quotes.
+   * Both absent = not modeled.
+   */
+  healthLookup?: HealthLookup;
   healthQuotes?: HealthQuotes;
   /**
    * The household's real MAGI this year before converting. While anyone is on a

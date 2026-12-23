@@ -2,13 +2,14 @@
   /** When to claim Social Security: one grid of claim ages. */
   import { activeProfile } from '../../stores/profiles';
   import { rulesStore } from '../../stores/rules';
+  import { healthRates } from '../../stores/healthRates';
   import { planStartYear, profileToScenario } from '../../profile/adapters';
   import { claimAges, isCouple, type ClaimAssumptions, type HouseholdHealth } from '../../sim/claimAnalysis';
   import ClaimGrid from '../ss/ClaimGrid.svelte';
 
   // Derive straight from the store: edits mutate the profile in place, so an
   // intermediate `$derived($activeProfile)` would never signal a change.
-  const scenario = $derived(profileToScenario($activeProfile));
+  const scenario = $derived(profileToScenario($activeProfile, $healthRates));
   const startYear = $derived(planStartYear($activeProfile));
   const couple = $derived(isCouple(scenario));
   const assumptions = $derived<ClaimAssumptions>({

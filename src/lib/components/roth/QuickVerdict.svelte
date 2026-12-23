@@ -1,5 +1,6 @@
 <script lang="ts">
   import { comparisonStore } from '../../stores/comparison';
+  import { hasHealthCosts } from '../../sim/healthPremium';
   import { sweepStore } from '../../stores/sweep';
   import { scenarioStore } from '../../stores/scenario';
 
@@ -13,7 +14,7 @@
 
   $: c = $comparisonStore;
   $: sw = $sweepStore;
-  $: hasHealth = $scenarioStore.healthQuotes != null && c != null && c.withoutStrategy.lifetimeHealthNPV > 0;
+  $: hasHealth = hasHealthCosts($scenarioStore) && c != null && c.withoutStrategy.lifetimeHealthNPV > 0;
   /** Extra taxes, Medicare surcharges and pre-Medicare premiums caused by converting. */
   $: costDelta = c ? c.delta.lifetimeTaxNPV + c.delta.lifetimeHealthNPV : 0;
   $: costName = hasHealth ? 'tax and health premiums' : 'tax';
@@ -101,7 +102,7 @@
               <span>Difference</span><span class="val">{c.delta.lifetimeHealthNPV >= 0 ? '+' : ''}{fmt(c.delta.lifetimeHealthNPV)}</span>
             </div>
           </div>
-          <div class="footer">From your own quotes. In today's dollars, after any subsidy.</div>
+          <div class="footer">In today's dollars, after any subsidy.</div>
         </div>
       {/if}
     </div>

@@ -2,6 +2,7 @@ import type { FilingStatus } from '../tax-core/types/taxRules';
 import type { ConversionStrategy, InflationBreakdown, AccountType, TaxLawMode } from '../types/scenario';
 import { defaultInflationBreakdown } from '../types/scenario';
 import type { HealthQuotes } from '../sim/healthPremium';
+import type { PlanChoice } from '../sim/marketplaceRates';
 import type { LongevityOutlook, Sex } from '../sim/longevity';
 
 /** Where health coverage comes from before Medicare. */
@@ -125,7 +126,11 @@ export interface DeductionsSection {
 /** Section 6 — health insurance. */
 export interface HealthSection {
   coverage: HealthCoverage;
-  /** The user's own marketplace quotes (0 = not entered). Never estimated. */
+  /** Where premiums come from: published prices (Georgia only) or the typed quotes. */
+  source: 'lookup' | 'typed';
+  /** County, ZIP code and plan for the price lookup. */
+  choice: PlanChoice;
+  /** Typed quotes (0 = not entered). `magi` and `inSpending` also apply to the lookup. */
   quotes: HealthQuotes;
 }
 
@@ -214,6 +219,8 @@ export function blankProfile(name = 'New profile'): TaxProfile {
     },
     health: {
       coverage: 'employer',
+      source: 'lookup',
+      choice: { county: '', zip: '', planId: '' },
       quotes: { magi: 0, premiumMonthly: 0, limitMagi: 0, fullPremiumMonthly: 0, inSpending: true },
     },
     plan: {
@@ -250,7 +257,13 @@ export function normalizeProfile(raw: Partial<TaxProfile>): TaxProfile {
     benefits: { ...base.benefits, ...raw.benefits },
     accounts: { ...base.accounts, ...raw.accounts },
     deductions: { ...base.deductions, ...raw.deductions },
-    health: { ...base.health, ...raw.health, quotes: { ...base.health.quotes, ...raw.health?.quotes } },
+    health: {
+      ...base.health, ...raw.health,
+      // Profiles saved before the price lookup keep using the numbers already typed.
+      source: raw.health?.source ?? (raw.health?.quotes?.fullPremiumMonthly ? 'typed' : 'lookup'),
+      choice: { ...base.health.choice, ...raw.health?.choice },
+      quotes: { ...base.health.quotes, ...raw.health?.quotes },
+    },
     plan: { ...base.plan, ...raw.plan, inflation: raw.plan?.inflation ?? base.plan.inflation },
     plans: { ...base.plans, ...raw.plans },
     id: raw.id ?? base.id,

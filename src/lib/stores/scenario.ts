@@ -1,9 +1,10 @@
 import { derived, get, type Readable } from 'svelte/store';
+import { healthRates } from './healthRates';
 import { activeProfile } from './profiles';
 import { planStartYear, profileToScenario } from '../profile/adapters';
 import type { ScenarioInputs } from '../types/scenario';
 
-const derivedScenario = derived(activeProfile, p => profileToScenario(p));
+const derivedScenario = derived([activeProfile, healthRates], ([p, rates]) => profileToScenario(p, rates));
 
 /**
  * Roth-simulator scenario derived from the active tax profile.

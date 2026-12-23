@@ -179,7 +179,7 @@
     </Grid>
   </Section>
 
-  <Section n={6} id="sec-6" title="Health insurance" blurb="If you buy your own insurance, your quotes show how a Roth conversion changes your premium.">
+  <Section n={6} id="sec-6" title="Health insurance" blurb="If you buy your own insurance, this shows how a Roth conversion changes your premium.">
     <Grid>
       <Pick label="Coverage today" bind:value={$activeProfile.health.coverage} options={COVERAGE} />
     </Grid>

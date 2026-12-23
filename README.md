@@ -29,9 +29,14 @@ DAF bunching, basis step-up, estate exposure, state retirement-income exclusions
 
 ## Health premiums before Medicare
 
-TAXFLOW never estimates a marketplace (ACA) premium. You enter four numbers from your marketplace account: income,
-premium at that income, the income where the subsidy ends, and the full price. Between those points the premium follows
-the legal income-share table; above the limit you pay full price. Without quotes, premiums are left out.
+TAXFLOW never guesses a marketplace (ACA) premium. Pick one source:
+
+- **Georgia lookup.** Choose a county (and ZIP code where insurers cover only part of it) and a plan. Prices are the files
+  [Georgia Access publishes](https://georgiaaccess.gov/public-use-files/), packed into the app, so nothing is sent anywhere.
+  The subsidy follows the federal rules for each year, and prices rise with age.
+- **Typed numbers** (any state). Income, premium at that income, the income where the subsidy ends, and the full price.
+
+Above the income limit you pay full price. With neither source, premiums are left out.
 
 ## Stack
 
@@ -54,6 +59,7 @@ npm install
 npm run dev        # http://localhost:5173
 npm test           # vitest: engine, adapters, IndexedDB
 npm run check      # svelte-check
+npm run rates      # rebuild public/aca/ga.json from the published price files (yearly)
 npm run build      # dist/ (base = /taxflow/)
 npm run deploy     # build + gh-pages
 ```

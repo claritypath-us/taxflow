@@ -1,7 +1,8 @@
 <script lang="ts">
   import { activeProfile } from '../../stores/profiles';
+  import { scenarioStore } from '../../stores/scenario';
   import { primaryAge } from '../../profile/adapters';
-  import { quotesReady } from '../../sim/healthPremium';
+  import { hasHealthCosts } from '../../sim/healthPremium';
   import Num from '../common/Num.svelte';
   import Pick from '../common/Pick.svelte';
   import Toggle from '../common/Toggle.svelte';
@@ -44,7 +45,7 @@
     $activeProfile.plans.rothStrategy = { ...$activeProfile.plans.rothStrategy, ...changes } as ConversionStrategy;
   }
 
-  const hasQuotes = $derived($activeProfile.health.coverage === 'marketplace' && quotesReady($activeProfile.health.quotes));
+  const hasQuotes = $derived(hasHealthCosts($scenarioStore));
 
   /** Update the target bracket when in fill-bracket mode. */
   function setRate(v: string): void {
@@ -81,6 +82,6 @@
     <PerYearConversionEditor />
   {/if}
   <p class="text-xs text-slate-500">
-    The plan uses your profile for balances, income, state and health coverage. Conversions are taxed at federal and state rates, with Social Security taxation and IRMAA included. {hasQuotes ? 'Health premiums before Medicare come from the quotes in your profile.' : 'Health premiums before Medicare are left out until you enter your own quotes (What-if view or Tax profile, section 6).'}
+    The plan uses your profile for balances, income, state and health coverage. Conversions are taxed at federal and state rates, with Social Security taxation and IRMAA included. {hasQuotes ? 'Health premiums before Medicare come from the health insurance section of your profile.' : 'Health premiums before Medicare are left out until you fill in your health insurance (What-if view or Tax profile, section 6).'}
   </p>
 </section>

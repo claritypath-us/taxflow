@@ -5,7 +5,7 @@
   import { pathStore } from '../../stores/path';
   import { activeProfile } from '../../stores/profiles';
   import { whatIfEdits } from '../../stores/whatIf';
-  import { MEDICARE_AGE, quotesReady } from '../../sim/healthPremium';
+  import { currentIncomeLimit, hasHealthCosts, MEDICARE_AGE } from '../../sim/healthPremium';
   import { blendedInflationRate } from '../../sim/inflation';
   import { irmaaNoSurchargeCeiling } from '../../sim/irmaa';
   import { deathProbability, longevity } from '../../sim/longevity';
@@ -31,10 +31,10 @@
   const switchAge = $derived(medicareSwitchAge(base));
   /** Someone in the household is still waiting for Medicare. */
   const preMedicare = $derived(switchAge > base.currentAge);
-  const hasQuotes = $derived(base.healthQuotes != null && preMedicare);
+  const hasQuotes = $derived(hasHealthCosts(base) && preMedicare);
 
-  /** Open at first when quotes are missing; after that only the user opens or closes it. */
-  let quotesOpen = $state(!quotesReady($activeProfile.health.quotes));
+  /** Open at first when premiums are missing; after that only the user opens or closes it. */
+  let quotesOpen = $state(!hasHealthCosts($scenarioStore));
 
   const start = $derived($pathStore ? leversFromPlan(base, $pathStore, rmdAge) : null);
   const levers = $derived<WhatIfLevers | null>(start ? { ...start, ...$whatIfEdits } : null);
@@ -206,7 +206,7 @@
         <SliderNum label="I live to age" kind="int" value={levers.liveUntil} min={base.currentAge + 1} max={WHATIF_LAST_AGE} boxMax={WHATIF_LAST_AGE} step={1} onchange={(v) => set({ liveUntil: Math.max(base.currentAge + 1, v) })}
           help={`Half of people like you reach ${life.median}, one in four reach ${life.oneInFour}.`} />
         {#if hasQuotes}
-          <SliderNum label="My income before converting (MAGI)" value={levers.baselineMagi} min={0} max={Math.round((base.healthQuotes?.limitMagi ?? 100000) * 1.5 / 1000) * 1000} step={500} onchange={(v) => set({ baselineMagi: v })}
+          <SliderNum label="My income before converting (MAGI)" value={levers.baselineMagi || Math.round(none.years[0].marketplaceMagi)} min={0} max={Math.round((currentIncomeLimit(base) ?? 100000) * 1.5 / 1000) * 1000} step={500} onchange={(v) => set({ baselineMagi: v })}
             help="This year. Later years follow your plan." />
         {/if}
         <SliderNum label="I spend per year" value={levers.annualSpending} min={0} max={Math.max(100000, Math.ceil(base.annualSpending * 2 / 10000) * 10000)} step={1000} onchange={(v) => set({ annualSpending: v })} />
@@ -218,7 +218,7 @@
 
       {#if preMedicare}
         <details class="card" bind:open={quotesOpen}>
-          <summary class="h-section cursor-pointer flex items-center">My health insurance quotes</summary>
+          <summary class="h-section cursor-pointer flex items-center">My health insurance</summary>
           <div class="space-y-3 pt-2">
             <Toggle label="I buy my own insurance (ACA marketplace)" bind:checked={() => $activeProfile.health.coverage === 'marketplace', (v) => ($activeProfile.health.coverage = v ? 'marketplace' : 'none')} />
             {#if $activeProfile.health.coverage === 'marketplace'}<HealthQuotesForm />{/if}
@@ -228,8 +228,8 @@
     </div>
 
     <div class="space-y-4 min-w-0">
-      {#if $activeProfile.health.coverage === 'marketplace' && preMedicare && !quotesReady($activeProfile.health.quotes)}
-        <p class="card border-amber-300 bg-amber-50 text-sm"><strong>Your health premiums are not included yet.</strong> Enter your quotes in the box on this page. Until then, these results leave out what conversions do to your premium.</p>
+      {#if $activeProfile.health.coverage === 'marketplace' && preMedicare && !hasQuotes}
+        <p class="card border-amber-300 bg-amber-50 text-sm"><strong>Your health premiums are not included yet.</strong> Fill in “My health insurance” on this page. Until then, these results leave out what conversions do to your premium.</p>
       {/if}
 
       <section class="card" aria-live="polite">
@@ -247,7 +247,7 @@
           <p class="mt-1 text-amber-900">Income is over the health subsidy limit in {lostSubsidyYears} {lostSubsidyYears === 1 ? 'year' : 'years'}, so you pay full price then.</p>
         {/if}
         {#if tooLow}
-          <p class="mt-1 text-amber-900">This income is below the poverty level, where marketplace subsidies generally stop (Medicaid may apply). The premium shown would be too low.</p>
+          <p class="mt-1 text-amber-900">This income is below the poverty level, where marketplace subsidies generally stop. The premium shown would be too low, and a small conversion that lifts income above that level could protect the subsidy. Medicaid may apply.</p>
         {/if}
 
         {#if firstYear}

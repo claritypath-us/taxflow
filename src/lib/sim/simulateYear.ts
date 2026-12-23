@@ -9,7 +9,7 @@ import {
 import { projectRules } from './projectRules';
 import { resolveConversion, bracketCeilingFor } from './conversionStrategy';
 import { irmaaSurcharge, irmaaNoSurchargeCeiling, irmaaTierCeiling } from './irmaa';
-import { annualPremium, MEDICARE_AGE, quotesReady } from './healthPremium';
+import { coverageIn } from './healthPremium';
 import { blendedInflationRate, expenseInflationFactor } from './inflation';
 
 interface SimContext {
@@ -22,6 +22,14 @@ export interface YearReturns {
   taxDeferred: number;
   taxFree: number;
   taxable: number;
+}
+
+/** First-year facts about marketplace coverage, in that year's dollars. */
+export interface HealthAnchor {
+  /** Taxable income the plan does not see (see `baselineMagi`). */
+  magiShift: number;
+  /** Yearly premium that annual spending already pays for. */
+  premium: number;
 }
 
 const ZERO_WD: WithdrawalBreakdown = { taxDeferred: 0, taxFree: 0, taxable: 0 };
@@ -173,7 +181,7 @@ export function simulateYear(
   ctx: SimContext,
   overrideReturns?: YearReturns,
   magiLookback?: number, // MAGI from 2 years prior, used for IRMAA tier lookup
-  magiShift = 0,         // taxable income the plan does not see, in the first year's dollars (see baselineMagi)
+  health: HealthAnchor = { magiShift: 0, premium: 0 },
 ): YearState {
   const age = prev == null ? scenario.currentAge : prev.age + 1;
   const spouseAge = scenario.spouseAge > 0 ? scenario.spouseAge + (age - scenario.currentAge) : null;
@@ -236,20 +244,12 @@ export function simulateYear(
   const charity = (scenario.charityAnnual ?? 0) * inflationFactor;
   const oopMedical = (scenario.outOfPocketMedical ?? 0) * inflationFactor * personShare;
 
-  // ── Health insurance before Medicare, from the user's own quotes ──────────
-  const quotes = quotesReady(scenario.healthQuotes) ? scenario.healthQuotes : null;
-  const under65 = (...ages: number[]): number => ages.filter(a => a > 0 && a < MEDICARE_AGE).length;
-  const coveredAtStart = under65(scenario.currentAge, scenario.spouseAge);
-  const coveredNow = (meAlive ? under65(age) : 0) + (themAlive ? under65(spouseAge as number) : 0);
-  const onPlan = quotes && coveredAtStart > 0 ? coveredNow / coveredAtStart : 0;
-  const limitIndex = Math.pow(1 + blendRate, yearsSinceBase);
-  const subsidyLimit = quotes && onPlan > 0 ? quotes.limitMagi * limitIndex : 0;
-  const premiumIndex = {
-    price: Math.pow(1 + scenario.inflation.healthcare.rate, yearsSinceBase), limit: limitIndex, people: onPlan,
-  };
+  // ── Health insurance before Medicare ──────────────────────────────────────
+  const coverage = coverageIn(scenario, year, ctx.startYear, blendRate, { me: meAlive, spouse: themAlive });
+  const subsidyLimit = coverage?.limit ?? 0;
   // Part of the premium that annual spending already pays for.
-  const premiumInSpending = quotes?.inSpending ? quotes.premiumMonthly * 12 * onPlan * inflationFactor : 0;
-  const shift = onPlan > 0 ? magiShift * inflationFactor : 0;
+  const premiumInSpending = coverage ? health.premium * coverage.people * inflationFactor : 0;
+  const shift = coverage ? health.magiShift * inflationFactor : 0;
 
   // ── Conversion (depends on ordinary income BEFORE conversion) ─────────────
   const initialSSTaxable = taxableSSPortion(ssGross, wages + pension + rmd + interest + qualDiv + rental, 0, fs);
@@ -323,7 +323,7 @@ export function simulateYear(
     // The marketplace also counts untaxed Social Security as income; Medicare does not.
     const marketplaceMagi = () => taxResult.magi + Math.max(0, ssGross - ssTaxable);
     const priceHealth = () => {
-      premium = quotes && onPlan > 0 ? annualPremium(quotes, marketplaceMagi(), premiumIndex) : 0;
+      premium = coverage?.premium(marketplaceMagi()) ?? 0;
     };
     const healthCost = () => premium - premiumInSpending;
     priceHealth();

@@ -2,7 +2,7 @@ import type { TaxRules } from '../tax-core/types/taxRules';
 import type { ConversionStrategy, ScenarioInputs } from '../types/scenario';
 import type { SimulationPath } from '../types/path';
 import type { YearState } from '../types/yearState';
-import { MEDICARE_AGE } from './healthPremium';
+import { currentIncomeLimit, MEDICARE_AGE } from './healthPremium';
 import { HEIR_TAX_RATE, simulatePath } from './simulatePath';
 
 /** Oldest age the what-if charts cover. */
@@ -234,7 +234,8 @@ export function sweepMax(base: ScenarioInputs, l: WhatIfLevers, phase: Phase): n
     : l.endAge + 1 - Math.max(l.startAge, switchAge);
   const enough = (1.6 * base.taxDeferred) / Math.max(1, years);
   // Keep the subsidy limit easy to see: twice the limit is already far past it.
-  const raw = phase === 'before' && base.healthQuotes ? Math.min(enough, base.healthQuotes.limitMagi * 2) : enough;
+  const limit = currentIncomeLimit(base);
+  const raw = phase === 'before' && limit ? Math.min(enough, limit * 2) : enough;
   return Math.min(500_000, Math.max(60_000, Math.ceil(raw / 20_000) * 20_000));
 }
 

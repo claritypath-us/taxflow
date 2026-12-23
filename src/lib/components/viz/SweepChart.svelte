@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, afterUpdate } from 'svelte';
   import * as d3 from 'd3';
+  import { hasHealthCosts } from '../../sim/healthPremium';
   import { sweepStore } from '../../stores/sweep';
   import { scenarioStore } from '../../stores/scenario';
 
@@ -14,7 +15,7 @@
 
   $: result = $sweepStore;
   $: lastAge = $scenarioStore.planUntilAge;
-  $: costName = $scenarioStore.healthQuotes ? 'Tax + health premiums' : 'Total tax cost';
+  $: costName = hasHealthCosts($scenarioStore) ? 'Tax + health premiums' : 'Total tax cost';
   /** Money left on the table at the current amount, compared with the best one tested. */
   $: gap = result ? result.optimumByNW.terminalNWReal - result.current.terminalNWReal : 0;
 
