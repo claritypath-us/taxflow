@@ -1,6 +1,7 @@
 import type { FilingStatus } from '../tax-core/types/taxRules';
 import type { ConversionStrategy, InflationBreakdown, AccountType, TaxLawMode } from '../types/scenario';
 import { defaultInflationBreakdown } from '../types/scenario';
+import type { HealthQuotes } from '../sim/healthPremium';
 import type { LongevityOutlook, Sex } from '../sim/longevity';
 
 /** Where health coverage comes from before Medicare. */
@@ -124,6 +125,8 @@ export interface DeductionsSection {
 /** Section 6 — health insurance. */
 export interface HealthSection {
   coverage: HealthCoverage;
+  /** The user's own marketplace quotes (0 = not entered). Never estimated. */
+  quotes: HealthQuotes;
 }
 
 /** Section 7 — spending and planning assumptions. */
@@ -211,6 +214,7 @@ export function blankProfile(name = 'New profile'): TaxProfile {
     },
     health: {
       coverage: 'employer',
+      quotes: { magi: 0, premiumMonthly: 0, limitMagi: 0, fullPremiumMonthly: 0, inSpending: true },
     },
     plan: {
       annualSpending: 0, inflation: defaultInflationBreakdown(), planUntilAge: 95, discountRate: 0.03,
@@ -246,7 +250,7 @@ export function normalizeProfile(raw: Partial<TaxProfile>): TaxProfile {
     benefits: { ...base.benefits, ...raw.benefits },
     accounts: { ...base.accounts, ...raw.accounts },
     deductions: { ...base.deductions, ...raw.deductions },
-    health: { ...base.health, ...raw.health },
+    health: { ...base.health, ...raw.health, quotes: { ...base.health.quotes, ...raw.health?.quotes } },
     plan: { ...base.plan, ...raw.plan, inflation: raw.plan?.inflation ?? base.plan.inflation },
     plans: { ...base.plans, ...raw.plans },
     id: raw.id ?? base.id,

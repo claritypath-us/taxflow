@@ -9,10 +9,14 @@
 
   export let simple = false;
 
-  const margin = { top: 24, right: 70, bottom: 38, left: 70 };
+  const margin = { top: 42, right: 70, bottom: 38, left: 70 };
   const height = 300;
 
   $: result = $sweepStore;
+  $: lastAge = $scenarioStore.planUntilAge;
+  $: costName = $scenarioStore.healthQuotes ? 'Tax + health premiums' : 'Total tax cost';
+  /** Money left on the table at the current amount, compared with the best one tested. */
+  $: gap = result ? result.optimumByNW.terminalNWReal - result.current.terminalNWReal : 0;
 
   function fmt(v: number): string {
     const a = Math.abs(v);
@@ -57,7 +61,7 @@
       .range([0, innerW]);
 
     const yNW = d3.scaleLinear()
-      .domain(d3.extent(pts, p => p.terminalNWReal) as [number, number]).nice()
+      .domain(d3.extent([...pts, result.current], p => p.terminalNWReal) as [number, number]).nice()
       .range([innerH, 0]);
     const yTax = d3.scaleLinear()
       .domain(d3.extent(pts, p => p.lifetimeTaxNPV) as [number, number]).nice()
@@ -72,13 +76,13 @@
 
     // Axes
     g.append('g').attr('transform', `translate(0,${innerH})`)
-      .call(d3.axisBottom(x).ticks(8).tickFormat(d => '$' + d3.format('.2s')(d as number).replace('G','B')))
+      .call(d3.axisBottom(x).ticks(8).tickFormat(d => '$' + d3.format('.3~s')(d as number).replace('G','B')))
       .selectAll('text').attr('font-size', 11);
     g.append('g')
-      .call(d3.axisLeft(yNW).ticks(6).tickFormat(d => '$' + d3.format('.2s')(d as number).replace('G','B')))
+      .call(d3.axisLeft(yNW).ticks(6).tickFormat(d => '$' + d3.format('.3~s')(d as number).replace('G','B')))
       .selectAll('text').attr('font-size', 11).attr('fill', '#2a4d8f');
     g.append('g').attr('transform', `translate(${innerW},0)`)
-      .call(d3.axisRight(yTax).ticks(6).tickFormat(d => '$' + d3.format('.2s')(d as number).replace('G','B')))
+      .call(d3.axisRight(yTax).ticks(6).tickFormat(d => '$' + d3.format('.3~s')(d as number).replace('G','B')))
       .selectAll('text').attr('font-size', 11).attr('fill', '#d97706');
 
     // Lines
@@ -105,8 +109,8 @@
     g.append('text')
       .attr('x', x(result.optimumByNW.amount))
       .attr('y', yNW(result.optimumByNW.terminalNWReal) - 12)
-      .attr('text-anchor', 'middle').attr('font-size', 10).attr('font-weight', 700).attr('fill', '#16a34a')
-      .text(`★ ${fmt(result.optimumByNW.amount)}`);
+      .attr('text-anchor', 'middle').attr('font-size', 10).attr('font-weight', 700).attr('fill', '#15803d')
+      .text(`★ Best ${fmt(result.optimumByNW.amount)}`);
 
     g.append('circle')
       .attr('cx', x(result.optimumByTax.amount))
@@ -114,15 +118,19 @@
       .attr('r', 5).attr('fill', '#d97706').attr('stroke', 'white').attr('stroke-width', 2);
 
     // Current slider position — vertical line
-    const currentX = Math.max(pts[0].amount, Math.min(pts[pts.length-1].amount, result.currentValue));
+    const currentX = Math.max(pts[0].amount, Math.min(pts[pts.length-1].amount, result.current.amount));
     g.append('line')
       .attr('x1', x(currentX)).attr('x2', x(currentX))
-      .attr('y1', 0).attr('y2', innerH)
-      .attr('stroke', '#475569').attr('stroke-width', 1.5).attr('stroke-dasharray', '3 3');
+      .attr('y1', -14).attr('y2', innerH)
+      .attr('stroke', '#0f172a').attr('stroke-width', 1.5).attr('stroke-dasharray', '3 3');
+    g.append('circle')
+      .attr('cx', x(currentX)).attr('cy', yNW(result.current.terminalNWReal))
+      .attr('r', 7).attr('fill', '#0f172a').attr('stroke', 'white').attr('stroke-width', 2);
     g.append('text')
-      .attr('x', x(currentX)).attr('y', innerH + 32)
-      .attr('text-anchor', 'middle').attr('font-size', 10).attr('fill', '#475569').attr('font-weight', 600)
-      .text(`you're here: ${fmt(result.currentValue)}`);
+      .attr('x', x(currentX)).attr('y', -20)
+      .attr('text-anchor', x(currentX) < 60 ? 'start' : x(currentX) > innerW - 60 ? 'end' : 'middle')
+      .attr('font-size', 11).attr('fill', '#0f172a').attr('font-weight', 700)
+      .text(`You are here: ${fmt(result.current.amount)}/yr`);
 
     // Hover targets
     g.append('g').selectAll('circle.hover')
@@ -137,7 +145,7 @@
       .text(p => [
         `Conversion lever: ${fmt(p.amount)}`,
         `Money left (after heir tax): ${fmt(p.terminalNWReal)}`,
-        `Lifetime tax NPV: ${fmt(p.lifetimeTaxNPV)}`,
+        `${costName}: ${fmt(p.lifetimeTaxNPV)}`,
         `Lifetime IRMAA: ${fmt(p.lifetimeIRMAA)}`,
         `Total converted: ${fmt(p.totalConverted)}`,
       ].join('\n'));
@@ -154,11 +162,11 @@
     g.append('text')
       .attr('transform', `translate(-55,${innerH / 2}) rotate(-90)`)
       .attr('text-anchor', 'middle').attr('font-size', 10).attr('fill', '#2a4d8f')
-      .text(simple ? 'Wealth at 95 (left)' : 'Money left, after heir tax (left)');
+      .text(simple ? `Money left at ${lastAge} (left)` : 'Money left, after heir tax (left)');
     g.append('text')
       .attr('transform', `translate(${innerW + 55},${innerH / 2}) rotate(-90)`)
       .attr('text-anchor', 'middle').attr('font-size', 10).attr('fill', '#d97706')
-      .text(simple ? 'Total tax cost (right)' : 'Lifetime tax NPV (right)');
+      .text(`${costName} (right)`);
   }
 
   onMount(() => {
@@ -185,10 +193,17 @@
           : `★ Use optimum (${(result.optimumByNW.amount/1000).toFixed(0)}k/yr ${result.mode === 'fill-bracket' ? 'cap' : ''})`}
       </button>
     </header>
+    <p class="gap">
+      {#if gap < 1000}
+        You are at or within $1,000 of the best amount tested.
+      {:else}
+        You convert <strong>{fmt(result.current.amount)}</strong> a year; the best amount tested is <strong>{fmt(result.optimumByNW.amount)}</strong>, which leaves about <strong>{fmt(gap)}</strong> more at {lastAge}.
+      {/if}
+    </p>
     <svg bind:this={svg}></svg>
     <div class="legend">
-      <span class="lg"><span class="line solid"></span>{simple ? 'Wealth at 95 (higher = better)' : 'Terminal real NW (higher = better)'}</span>
-      <span class="lg"><span class="line dashed"></span>{simple ? 'Total tax cost (lower = better)' : 'Lifetime tax NPV (lower = better)'}</span>
+      <span class="lg"><span class="line solid"></span>Money left at {lastAge} (higher = better)</span>
+      <span class="lg"><span class="line dashed"></span>{costName} (lower = better)</span>
       <span class="lg"><span class="sw" style="background:#86efac;opacity:0.5"></span>{simple ? 'Good zone — within '.concat((result.bandPct*100).toFixed(1), '% of best wealth') : 'Within ' + (result.bandPct*100).toFixed(1) + '% of NW optimum'}</span>
       <span class="lg"><span class="star">★</span>
         {simple
@@ -203,9 +218,9 @@
     {#if simple}
       <p class="hint">
         <strong>Reading this:</strong> left = convert almost nothing, right = convert a lot.
-        The <span style="color:#16a34a;font-weight:700;">green zone</span> is where you have the most wealth left at 95.
-        Click <strong>★ Use this amount</strong> to snap your slider there, or drag the slider in the sidebar and
-        watch the dashed line move.
+        The <span style="color:#15803d;font-weight:700;">green zone</span> is where you have the most left at {lastAge}.
+        The black dot is your plan; it moves when you change the numbers on the left.
+        Click <strong>★ Use this amount</strong> to switch to the best one.
       </p>
     {:else if result.mode === 'fill-bracket'}
       <p class="hint">
@@ -244,6 +259,7 @@
   header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
   h3 { font-size: 13px; font-weight: 700; color: #2a4d8f; text-transform: uppercase; letter-spacing: 0.5px; }
   svg { width: 100%; display: block; }
+  .gap { font-size: 13px; color: #334155; margin: 0 0 4px; }
   .apply {
     padding: 5px 12px; background: #16a34a; color: white;
     border: none; border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer;

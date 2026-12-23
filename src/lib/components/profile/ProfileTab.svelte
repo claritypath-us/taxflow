@@ -9,6 +9,7 @@
   import Toggle from '../common/Toggle.svelte';
   import Section from '../common/Section.svelte';
   import Grid from '../common/Grid.svelte';
+  import HealthQuotesForm from './HealthQuotesForm.svelte';
   import ProfileManager from './ProfileManager.svelte';
   import type { AccountType } from '../../types/scenario';
 
@@ -172,16 +173,17 @@
       <Num label="Mortgage interest" bind:value={$activeProfile.deductions.mortgageInterest} />
       <Num label="…ends at your age" kind="int" min={0} max={110} bind:value={$activeProfile.deductions.mortgageEndAge} />
       <Num label="Charitable giving per year" bind:value={$activeProfile.deductions.charity} />
-      <Num label="Out-of-pocket medical" bind:value={$activeProfile.deductions.outOfPocketMedical} help="Deductible above 7.5% of AGI when you itemize. Include health premiums you pay yourself with after-tax money." />
+      <Num label="Out-of-pocket medical" bind:value={$activeProfile.deductions.outOfPocketMedical} help="Deductible above 7.5% of AGI when you itemize. Include health premiums you pay yourself with after-tax money, except marketplace premiums entered in section 6." />
       <Num label="Federal tax withheld / paid" bind:value={$activeProfile.deductions.federalWithheld} />
       <Num label="State tax withheld / paid" bind:value={$activeProfile.deductions.stateWithheld} />
     </Grid>
   </Section>
 
-  <Section n={6} id="sec-6" title="Health insurance" blurb="Used for HSA eligibility tips. Marketplace premiums and credits are not modeled: real quotes depend on your plan, ZIP code and age.">
+  <Section n={6} id="sec-6" title="Health insurance" blurb="If you buy your own insurance, your quotes show how a Roth conversion changes your premium.">
     <Grid>
       <Pick label="Coverage today" bind:value={$activeProfile.health.coverage} options={COVERAGE} />
     </Grid>
+    {#if $activeProfile.health.coverage === 'marketplace'}<div class="mt-4"><HealthQuotesForm /></div>{/if}
   </Section>
 
   <Section n={7} id="sec-7" title="Spending & planning assumptions">

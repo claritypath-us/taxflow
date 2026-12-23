@@ -1,10 +1,11 @@
 import type { TaxRules } from '../tax-core/types/taxRules';
 import type { ScenarioInputs, ConversionStrategy } from '../types/scenario';
+import type { SimulationPath } from '../types/path';
 import { simulatePath, type SimulatePathOptions } from './simulatePath';
 
 export interface SweepPoint {
   amount: number;            // X-axis value: the conversion lever's $ value at this point
-  lifetimeTaxNPV: number;    // metric: lower is better
+  lifetimeTaxNPV: number;    // metric: lower is better; includes health premiums before Medicare
   terminalNWReal: number;    // metric: higher is better
   totalConverted: number;
   lifetimeIRMAA: number;
@@ -13,7 +14,7 @@ export interface SweepPoint {
 export interface SweepResult {
   mode: ConversionStrategy['mode'];
   points: SweepPoint[];
-  currentValue: number;          // user's current slider value (may not be exactly on a swept point)
+  current: SweepPoint;           // the saved plan itself, at the amount it converts
   optimumByNW: SweepPoint;        // point with highest terminalNWReal
   optimumByTax: SweepPoint;       // point with lowest lifetimeTaxNPV
   // "Good band" — points within `bandPct` of the NW optimum.
@@ -34,15 +35,20 @@ function scenarioWithAmount(scenario: ScenarioInputs, amount: number): ScenarioI
   return null; // 'none' / 'custom' — no sweep
 }
 
-function currentLeverValue(strategy: ConversionStrategy): number {
-  if (strategy.mode === 'fixed-annual') return strategy.amount;
-  if (strategy.mode === 'fill-bracket') return strategy.annualCap;
-  return 0;
+/** Reduce a simulated plan to one point on the curve. */
+function toPoint(amount: number, path: SimulationPath): SweepPoint {
+  return {
+    amount,
+    lifetimeTaxNPV: path.lifetimeTaxNPV + path.lifetimeHealthNPV,
+    terminalNWReal: path.endingNetOfHeirTaxReal,
+    totalConverted: path.totalConverted,
+    lifetimeIRMAA: path.lifetimeIRMAA,
+  };
 }
 
 export interface SweepOptions {
   min?: number;     // default 0
-  max?: number;     // default 300_000
+  max?: number;     // default: scaled to the plan, at most 500_000
   steps?: number;   // default 31 (so 0, 10k, 20k, ..., 300k)
   bandPct?: number; // default 0.01 — "good band" = within 1% of optimum NW
   pathOpts?: SimulatePathOptions;
@@ -62,8 +68,18 @@ export function sweepConversion(
   // even though it really means "go aggressive". Skip it; sweep meaningful
   // cap values instead. The user can still set cap=0 manually in the inputs.
   const isFillBracket = mode === 'fill-bracket';
-  const min = opts.min ?? (isFillBracket ? 10_000 : 0);
-  const max = opts.max ?? (isFillBracket ? 500_000 : 300_000);
+  const own = simulatePath(scenario, rules, opts.pathOpts);
+  const s = scenario.strategy;
+  // A bracket fill never converts more than its largest year, so caps beyond that change nothing.
+  const uncapped = s.mode === 'fill-bracket' && s.annualCap > 0
+    ? simulatePath({ ...scenario, strategy: { ...s, annualCap: 0 } }, rules, opts.pathOpts) : own;
+  const largest = Math.max(0, ...uncapped.years.map(y => y.conversion));
+  const window = s.mode === 'fixed-annual' ? Math.max(1, s.endAge - Math.max(s.startAge, scenario.currentAge) + 1) : 1;
+  const wanted = isFillBracket ? largest : Math.max(s.mode === 'fixed-annual' ? s.amount * 1.5 : 0, (1.6 * scenario.taxDeferred) / window);
+  const min = opts.min ?? (isFillBracket ? 1_000 : 0);
+  const max = opts.max ?? Math.min(500_000, Math.max(60_000, Math.ceil(wanted / 10_000) * 10_000));
+  const currentAmount = s.mode === 'fixed-annual' ? s.amount
+    : s.mode === 'fill-bracket' && s.annualCap > 0 ? Math.min(s.annualCap, largest) : largest;
   const steps = opts.steps ?? 31;
   const bandPct = opts.bandPct ?? 0.01;
   const stepSize = (max - min) / Math.max(1, steps - 1);
@@ -74,13 +90,7 @@ export function sweepConversion(
     const swept = scenarioWithAmount(scenario, amount);
     if (!swept) continue;
     const path = simulatePath(swept, rules, opts.pathOpts);
-    points.push({
-      amount,
-      lifetimeTaxNPV: path.lifetimeTaxNPV,
-      terminalNWReal: path.endingNetOfHeirTaxReal,
-      totalConverted: path.totalConverted,
-      lifetimeIRMAA: path.lifetimeIRMAA,
-    });
+    points.push(toPoint(amount, path));
   }
 
   if (points.length === 0) return null;
@@ -97,7 +107,7 @@ export function sweepConversion(
   return {
     mode,
     points,
-    currentValue: currentLeverValue(scenario.strategy),
+    current: toPoint(currentAmount, own),
     optimumByNW,
     optimumByTax,
     goodBandNW,

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { activeProfile } from '../../stores/profiles';
   import { primaryAge } from '../../profile/adapters';
+  import { quotesReady } from '../../sim/healthPremium';
   import Num from '../common/Num.svelte';
   import Pick from '../common/Pick.svelte';
   import Toggle from '../common/Toggle.svelte';
@@ -43,6 +44,8 @@
     $activeProfile.plans.rothStrategy = { ...$activeProfile.plans.rothStrategy, ...changes } as ConversionStrategy;
   }
 
+  const hasQuotes = $derived($activeProfile.health.coverage === 'marketplace' && quotesReady($activeProfile.health.quotes));
+
   /** Update the target bracket when in fill-bracket mode. */
   function setRate(v: string): void {
     patch({ targetMarginalRate: Number(v) });
@@ -60,6 +63,9 @@
       <Num label="End age" kind="int" min={40} max={90} bind:value={() => st.endAge, (v) => patch({ endAge: v })} />
     </div>
     <Toggle label="Don't raise the IRMAA tier" bind:checked={() => st.avoidIRMAA !== false, (v) => patch({ avoidIRMAA: v })} help="Keeps conversions from moving you into a higher Medicare surcharge tier two years later. If your other income is already above the first tier, conversions stay within the tier it puts you in." />
+    {#if hasQuotes}
+      <Toggle label="Keep my health subsidy" bind:checked={() => st.keepSubsidy !== false, (v) => patch({ keepSubsidy: v })} help="Until Medicare, converts only as much as keeps income under your subsidy limit." />
+    {/if}
   {:else if st.mode === 'fixed-annual'}
     <div class="grid sm:grid-cols-2 gap-3">
       <Num label="Convert per year" bind:value={() => st.amount, (v) => patch({ amount: v })} />
@@ -67,11 +73,14 @@
       <Num label="Start age" kind="int" min={40} max={90} bind:value={() => st.startAge, (v) => patch({ startAge: v })} />
       <Num label="End age" kind="int" min={40} max={90} bind:value={() => st.endAge, (v) => patch({ endAge: v })} />
     </div>
+    {#if hasQuotes}
+      <Toggle label="Keep my health subsidy" bind:checked={() => st.keepSubsidy === true, (v) => patch({ keepSubsidy: v })} help="Until Medicare, trims the amount in any year it would push income over your subsidy limit." />
+    {/if}
     <PerYearConversionEditor />
   {:else if st.mode === 'custom'}
     <PerYearConversionEditor />
   {/if}
   <p class="text-xs text-slate-500">
-    The plan uses your profile for balances, income, state and health coverage. Conversions are taxed at federal and state rates, with Social Security taxation and IRMAA included. Health insurance premiums before Medicare are not modeled.
+    The plan uses your profile for balances, income, state and health coverage. Conversions are taxed at federal and state rates, with Social Security taxation and IRMAA included. {hasQuotes ? 'Health premiums before Medicare come from the quotes in your profile.' : 'Health premiums before Medicare are left out until you enter your own quotes (What-if view or Tax profile, section 6).'}
   </p>
 </section>

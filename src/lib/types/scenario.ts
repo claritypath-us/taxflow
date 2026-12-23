@@ -1,4 +1,5 @@
 import type { FilingStatus } from '../tax-core/types/taxRules';
+import type { HealthQuotes } from '../sim/healthPremium';
 
 export type AccountType = 'taxDeferred' | 'taxFree' | 'taxable';
 
@@ -16,6 +17,9 @@ export type ConversionStrategy =
       // Keep each year's MAGI inside the "no Medicare surcharge" tier so
       // conversions don't trigger IRMAA (defaults to true when absent).
       avoidIRMAA?: boolean;
+      // Keep income under the health-subsidy limit until Medicare, in years that
+      // are under it before converting (defaults to true when absent).
+      keepSubsidy?: boolean;
     }
   | {
       mode: 'fixed-annual';
@@ -26,6 +30,9 @@ export type ConversionStrategy =
       // Missing ages use the base `amount`. Use this to bump specific
       // years up or down without changing the base.
       perAgeOverride?: Record<number, number>;
+      // Trim conversions that would cross the health-subsidy limit. Off when
+      // absent: a fixed amount is taken at face value.
+      keepSubsidy?: boolean;
     }
   | {
       mode: 'custom';
@@ -170,6 +177,14 @@ export interface ScenarioInputs {
   charityAnnual?: number;
   /** Unreimbursed medical out-of-pocket (itemized above 7.5% of AGI), today's $. */
   outOfPocketMedical?: number;
+  /** The user's own marketplace quotes; absent = premiums before Medicare are not modeled. */
+  healthQuotes?: HealthQuotes;
+  /**
+   * The household's real MAGI this year before converting. While anyone is on a
+   * marketplace plan, modeled income is shifted by the gap between this and the
+   * plan's own first-year figure, so the distance to the subsidy limit is right.
+   */
+  baselineMagi?: number;
 }
 
 export function defaultScenario(): ScenarioInputs {

@@ -9,6 +9,7 @@ import {
 import { projectRules } from './projectRules';
 import { resolveConversion, bracketCeilingFor } from './conversionStrategy';
 import { irmaaSurcharge, irmaaNoSurchargeCeiling, irmaaTierCeiling } from './irmaa';
+import { annualPremium, MEDICARE_AGE, quotesReady } from './healthPremium';
 import { blendedInflationRate, expenseInflationFactor } from './inflation';
 
 interface SimContext {
@@ -172,6 +173,7 @@ export function simulateYear(
   ctx: SimContext,
   overrideReturns?: YearReturns,
   magiLookback?: number, // MAGI from 2 years prior, used for IRMAA tier lookup
+  magiShift = 0,         // taxable income the plan does not see, in the first year's dollars (see baselineMagi)
 ): YearState {
   const age = prev == null ? scenario.currentAge : prev.age + 1;
   const spouseAge = scenario.spouseAge > 0 ? scenario.spouseAge + (age - scenario.currentAge) : null;
@@ -234,9 +236,24 @@ export function simulateYear(
   const charity = (scenario.charityAnnual ?? 0) * inflationFactor;
   const oopMedical = (scenario.outOfPocketMedical ?? 0) * inflationFactor * personShare;
 
+  // ── Health insurance before Medicare, from the user's own quotes ──────────
+  const quotes = quotesReady(scenario.healthQuotes) ? scenario.healthQuotes : null;
+  const under65 = (...ages: number[]): number => ages.filter(a => a > 0 && a < MEDICARE_AGE).length;
+  const coveredAtStart = under65(scenario.currentAge, scenario.spouseAge);
+  const coveredNow = (meAlive ? under65(age) : 0) + (themAlive ? under65(spouseAge as number) : 0);
+  const onPlan = quotes && coveredAtStart > 0 ? coveredNow / coveredAtStart : 0;
+  const limitIndex = Math.pow(1 + blendRate, yearsSinceBase);
+  const subsidyLimit = quotes && onPlan > 0 ? quotes.limitMagi * limitIndex : 0;
+  const premiumIndex = {
+    price: Math.pow(1 + scenario.inflation.healthcare.rate, yearsSinceBase), limit: limitIndex, people: onPlan,
+  };
+  // Part of the premium that annual spending already pays for.
+  const premiumInSpending = quotes?.inSpending ? quotes.premiumMonthly * 12 * onPlan * inflationFactor : 0;
+  const shift = onPlan > 0 ? magiShift * inflationFactor : 0;
+
   // ── Conversion (depends on ordinary income BEFORE conversion) ─────────────
   const initialSSTaxable = taxableSSPortion(ssGross, wages + pension + rmd + interest + qualDiv + rental, 0, fs);
-  const ordinaryBeforeConversion = wages + pension + initialSSTaxable + rmd + interest + rental;
+  const ordinaryBeforeConversion = wages + pension + initialSSTaxable + rmd + interest + rental + Math.max(0, shift);
   const stateLocalTax = propertyTax + (prev?.stateTax ?? 0.04 * wages);
   // Size the conversion against this year's real deduction (senior bonus, itemizing). Negative
   // means deductions are left over, and a conversion uses them up before reaching the brackets.
@@ -260,12 +277,22 @@ export function simulateYear(
   // conversion (plus the ordinary withdrawals that fund spending + tax) would
   // spill into a higher bracket or trip an IRMAA tier.
   function computeYear(conv: number) {
+    let premium = 0;
     const spendingNeeded = scenario.annualSpending * inflationFactor * spendingShare;
 
     const wd: WithdrawalBreakdown = { ...ZERO_WD };
     let realized = 0;
     // Provisional income for SS taxation includes conversions, interest, dividends and gains.
-    const provisional = () => wages + pension + rmd + conv + wd.taxDeferred + interest + qualDiv + rental + realized;
+    const provisional = () => wages + pension + rmd + conv + wd.taxDeferred + interest + qualDiv + rental + realized + shiftNow().total;
+    // Income the plan does not see is taxed as ordinary income. When the plan sees too
+    // much, gains come out first, then interest, then dividends.
+    const shiftNow = () => {
+      if (shift >= 0) return { gains: 0, interest: shift, dividends: 0, total: shift };
+      const gains = Math.min(realized, -shift);
+      const int = Math.min(interest, -shift - gains);
+      const div = Math.min(qualDiv, -shift - gains - int);
+      return { gains: -gains, interest: -int, dividends: -div, total: -(gains + int + div) };
+    };
     let ssTaxable = taxableSSPortion(ssGross, provisional(), 0, fs);
     let workingBal: AccountBalances = { ...open };
     // Apply conversion to balances now (it doesn't generate cash)
@@ -274,22 +301,36 @@ export function simulateYear(
     // Apply RMD to balances (cash leaves taxDeferred)
     workingBal.taxDeferred -= rmd;
 
-    const partsNow = (): TaxParts => ({
+    const partsNow = (): TaxParts => {
+      const extra = shiftNow();
+      return {
       wages,
       retirementIncome: pension + rmd + conv + wd.taxDeferred,
       taxableSS: ssTaxable,
-      interest,
-      qualifiedDividends: qualDiv,
+      interest: interest + extra.interest,
+      qualifiedDividends: qualDiv + extra.dividends,
       rental,
-      realizedGains: realized,
+      realizedGains: realized + extra.gains,
       stateLocalTax,
       mortgageInterest: mortgageInt,
       charity,
-      medical: oopMedical,
-    });
+      medical: oopMedical + premium,
+      };
+    };
 
     let taxInputs = buildTaxInputs(scenario, fs, partsNow(), state, taxAge, taxSpouseAge);
     let taxResult = interpret(rules, taxInputs);
+    // The marketplace also counts untaxed Social Security as income; Medicare does not.
+    const marketplaceMagi = () => taxResult.magi + Math.max(0, ssGross - ssTaxable);
+    const priceHealth = () => {
+      premium = quotes && onPlan > 0 ? annualPremium(quotes, marketplaceMagi(), premiumIndex) : 0;
+    };
+    const healthCost = () => premium - premiumInSpending;
+    priceHealth();
+    if (premium > 0) {
+      taxInputs = buildTaxInputs(scenario, fs, partsNow(), state, taxAge, taxSpouseAge);
+      taxResult = interpret(rules, taxInputs);
+    }
 
     // ── IRMAA (Medicare surcharge) — based on MAGI from 2 years prior ─────────
     const irmaa = (scenario.includeIRMAA && magiLookback != null && magiLookback >= 0)
@@ -297,7 +338,7 @@ export function simulateYear(
       : { tier: 0, tierLabel: scenario.includeIRMAA ? 'Pre-Medicare' : 'IRMAA off', partBAnnual: 0, partDAnnual: 0, totalAnnual: 0, payers: 0, magiUsed: magiLookback ?? 0 };
 
     let cashIn = wages + pension + ssGross + rmd + rental;
-    let needed = spendingNeeded + taxResult.totalTax + irmaa.totalAnnual - cashIn;
+    let needed = spendingNeeded + taxResult.totalTax + irmaa.totalAnnual + healthCost() - cashIn;
 
     // Discretionary withdrawals per scenario.withdrawalOrder — loop until
     // cash need is satisfied (or all accounts are dry) so the gross-up
@@ -305,7 +346,7 @@ export function simulateYear(
     let shortfall = 0;
 
     if (needed > 0) {
-      for (let pass = 0; pass < 8 && needed > 0; pass++) {
+      for (let pass = 0; pass < 16 && needed > 0.01; pass++) {
         let progressed = false;
         for (const acc of scenario.withdrawalOrder) {
           if (needed <= 0) break;
@@ -331,12 +372,17 @@ export function simulateYear(
           taxInputs = buildTaxInputs(scenario, fs, partsNow(), state, taxAge, taxSpouseAge);
           taxResult = interpret(rules, taxInputs);
           cashIn = wages + pension + ssGross + rmd + rental + wd.taxable + wd.taxDeferred + wd.taxFree;
-          needed = spendingNeeded + taxResult.totalTax + irmaa.totalAnnual - cashIn;
+          priceHealth();
+          needed = spendingNeeded + taxResult.totalTax + irmaa.totalAnnual + healthCost() - cashIn;
           progressed = true;
+          // Taxes and premiums rose with this draw. Take the rest from the same account while it
+          // has money; moving on would tap a later account (and its taxes) out of order.
+          const left = acc === 'taxDeferred' ? workingBal.taxDeferred : acc === 'taxable' ? workingBal.taxable : workingBal.taxFree;
+          if (left > 0.01) break;
         }
         if (!progressed) break;
       }
-      if (needed > 0) shortfall = needed;
+      if (needed > 0.01) shortfall = needed;
     }
 
     // Re-iterate SS taxable in case discretionary tax-deferred wd changed provisional income
@@ -345,12 +391,13 @@ export function simulateYear(
       ssTaxable = newSSTaxable;
       taxInputs = buildTaxInputs(scenario, fs, partsNow(), state, taxAge, taxSpouseAge);
       taxResult = interpret(rules, taxInputs);
+      priceHealth();
     }
 
-    // Cash left after spending, taxes and Medicare premiums (surplus wages, benefits,
+    // Cash left after spending, taxes and premiums (surplus wages, benefits,
     // unspent RMDs) is saved to the taxable account.
     const cash = wages + pension + ssGross + rmd + rental + wd.taxable + wd.taxDeferred + wd.taxFree;
-    const surplus = Math.max(0, cash - spendingNeeded - taxResult.totalTax - irmaa.totalAnnual);
+    const surplus = Math.max(0, cash - spendingNeeded - taxResult.totalTax - irmaa.totalAnnual - healthCost());
     workingBal.taxable += surplus;
     workingBal.basis += surplus;
 
@@ -392,6 +439,9 @@ export function simulateYear(
       irmaaTier: irmaa.tier,
       irmaaTierLabel: irmaa.tierLabel,
       irmaaMagiUsed: irmaa.magiUsed,
+      healthPremium: premium,
+      marketplaceMagi: marketplaceMagi(),
+      subsidyLimit,
       totalTax: taxResult.totalTax + irmaa.totalAnnual,
       marginalRate: taxResult.marginalRate,
       effectiveRate: taxResult.effectiveTotalRate,
@@ -442,6 +492,27 @@ export function simulateYear(
           }
         }
       }
+    }
+  }
+
+  // ── Health subsidy limit ───────────────────────────────────────────────────
+  // One dollar over the limit costs the whole subsidy, so find the largest conversion
+  // that stays under it. Years already over it without converting are left alone.
+  const strat = scenario.strategy;
+  const keepSubsidy = (strat.mode === 'fill-bracket' && strat.keepSubsidy !== false)
+    || (strat.mode === 'fixed-annual' && strat.keepSubsidy === true);
+  if (keepSubsidy && subsidyLimit > 0 && conversion > 0 && result.ys.marketplaceMagi > subsidyLimit) {
+    const none = computeYear(0);
+    if (none.ys.marketplaceMagi <= subsidyLimit) {
+      let under = 0;
+      let over = conversion;
+      result = none;
+      while (over - under > 50) {
+        const mid = (under + over) / 2;
+        const trial = computeYear(mid);
+        if (trial.ys.marketplaceMagi <= subsidyLimit) { under = mid; result = trial; } else over = mid;
+      }
+      conversion = under;
     }
   }
 

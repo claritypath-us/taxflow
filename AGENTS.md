@@ -15,7 +15,10 @@ Svelte 5 + Vite + TypeScript + Tailwind v4 SPA, hash routing, PWA, GitHub Pages 
 - User data stays in IndexedDB on the device. Do not add network calls that send profile data.
 - Tax logic lives in `tax-core/interpreter.ts` and `sim/`; rules live in `public/tax-configs/*.yml`.
   Keep `npm test` and `npm run check` green.
-- Do not model marketplace/ACA premiums or credits: quotes are too personal to estimate and would mislead.
+- Never estimate marketplace/ACA premiums: they come only from the user's own quotes (`health.quotes`,
+  `sim/healthPremium.ts`). Without quotes, premiums are left out and the screen says so.
+- What-if sliders (`sim/whatIf.ts`) are session-only overrides of the scenario, not a second input model.
+  Only the conversion strategy is saved to the profile.
 - Svelte `$derived` copies of store data are read-only. Write strategy edits back with a new object
   (`$activeProfile.plans.rothStrategy = {...}`), or the store never updates.
 - Roth viz components under `components/viz` read `scenarioStore`, which is derived from the active profile.

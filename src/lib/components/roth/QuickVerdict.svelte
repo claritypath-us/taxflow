@@ -13,8 +13,13 @@
 
   $: c = $comparisonStore;
   $: sw = $sweepStore;
+  $: hasHealth = $scenarioStore.healthQuotes != null && c != null && c.withoutStrategy.lifetimeHealthNPV > 0;
+  /** Extra taxes, Medicare surcharges and pre-Medicare premiums caused by converting. */
+  $: costDelta = c ? c.delta.lifetimeTaxNPV + c.delta.lifetimeHealthNPV : 0;
+  $: costName = hasHealth ? 'tax and health premiums' : 'tax';
+  $: rothEdge = $scenarioStore.returnTaxFree - $scenarioStore.returnTaxDeferred;
   $: planAge = $scenarioStore.planUntilAge;
-  $: paysMore = c != null && c.delta.lifetimeTaxNPV > 0;
+  $: paysMore = c != null && costDelta > 0;
   $: gainsNW = c != null && c.delta.endingNetOfHeirTaxReal > 0;
   $: noConversions = c != null && c.withStrategy.totalConverted <= 0;
 
@@ -35,17 +40,17 @@
         <p>This strategy converts nothing, so it matches doing nothing. Pick an amount or a bracket to compare.</p>
       {:else if gainsNW && paysMore}
         <div class="badge good">✓ Worth it</div>
-        <p>You pay <strong>{fmt(c.delta.lifetimeTaxNPV)} more</strong> in total tax over the plan, but end up
+        <p>You pay <strong>{fmt(costDelta)} more</strong> in total {costName} over the plan, but end up
         <strong>{fmt(c.delta.endingNetOfHeirTaxReal)} wealthier</strong> at {planAge} — that's the textbook sign a conversion is working.</p>
       {:else if gainsNW && !paysMore}
         <div class="badge good">✓ Clear win</div>
-        <p><strong>Less total tax AND more money</strong> left at {planAge}.</p>
+        <p><strong>Less total {costName} AND more money</strong> left at {planAge}.</p>
       {:else if !gainsNW && paysMore}
         <div class="badge bad">✗ Not worth it</div>
-        <p>You'd pay <strong>more tax and end up with less</strong> — try converting less, or check if conversions make sense for you at all.</p>
+        <p>You'd pay <strong>more {costName} and end up with less</strong> — try converting less, or check if conversions make sense for you at all.</p>
       {:else if c}
         <div class="badge neutral">~ Your call</div>
-        <p>Converting <strong>cuts your total tax bill</strong> but leaves you slightly less wealth at {planAge}. That's a trade only you can make.</p>
+        <p>Converting <strong>cuts your total {costName}</strong> but leaves you slightly less wealth at {planAge}. That's a trade only you can make.</p>
       {/if}
     </div>
 
@@ -85,7 +90,28 @@
         </div>
         <div class="footer">Extra Part B + D premiums, set by your income two years earlier.</div>
       </div>
+
+      {#if hasHealth}
+        <div class="card">
+          <div class="title">Health premiums before Medicare</div>
+          <div class="rows">
+            <div class="r"><span>With conversions</span><span class="val">{fmt(c.withStrategy.lifetimeHealthNPV)}</span></div>
+            <div class="r"><span>Doing nothing</span><span class="val">{fmt(c.withoutStrategy.lifetimeHealthNPV)}</span></div>
+            <div class="r delta {c.delta.lifetimeHealthNPV <= 0 ? 'good' : 'bad'}">
+              <span>Difference</span><span class="val">{c.delta.lifetimeHealthNPV >= 0 ? '+' : ''}{fmt(c.delta.lifetimeHealthNPV)}</span>
+            </div>
+          </div>
+          <div class="footer">From your own quotes. In today's dollars, after any subsidy.</div>
+        </div>
+      {/if}
     </div>
+
+    {#if rothEdge > 0.0001}
+      <p class="edge">
+        Your profile has Roth money growing {(rothEdge * 100).toFixed(1)} points a year faster than pre-tax money. That alone makes
+        converting look better. Set both returns the same on the Tax profile tab, or use the What-if view, which always treats them alike.
+      </p>
+    {/if}
 
     {#if sw && $scenarioStore.strategy.mode === 'fixed-annual' && sw.optimumByNW}
       <div class="suggest">
@@ -128,6 +154,7 @@
   .r.delta.good .val { color: #047857; }
   .r.delta.bad .val { color: #b91c1c; }
   .footer { font-size: 11px; color: #6b7280; margin-top: 8px; font-style: italic; }
+  .edge { font-size: 13px; color: #78350f; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 6px; padding: 10px 12px; margin: 0 0 12px; }
   .suggest {
     background: #fffbeb; border: 1px solid #fcd34d; border-radius: 6px;
     padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px;

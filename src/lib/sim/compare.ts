@@ -8,6 +8,7 @@ export interface ComparisonDelta {
   lifetimeTax: number;          // nominal
   lifetimeTaxNPV: number;       // real, discounted
   lifetimeIRMAA: number;
+  lifetimeHealthNPV: number;    // premiums before Medicare, real, discounted
   totalRMD: number;             // typically negative (conversions reduce RMDs)
   endingTotalBalance: number;
   endingTotalBalanceReal: number;
@@ -53,6 +54,7 @@ export function compare(
     lifetimeTax: withStrategy.lifetimeTax - withoutStrategy.lifetimeTax,
     lifetimeTaxNPV: withStrategy.lifetimeTaxNPV - withoutStrategy.lifetimeTaxNPV,
     lifetimeIRMAA: withStrategy.lifetimeIRMAA - withoutStrategy.lifetimeIRMAA,
+    lifetimeHealthNPV: withStrategy.lifetimeHealthNPV - withoutStrategy.lifetimeHealthNPV,
     totalRMD: withStrategy.totalRMD - withoutStrategy.totalRMD,
     endingTotalBalance: withStrategy.endingTotalBalance - withoutStrategy.endingTotalBalance,
     endingTotalBalanceReal: withStrategy.endingTotalBalanceReal - withoutStrategy.endingTotalBalanceReal,

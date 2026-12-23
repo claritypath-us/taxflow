@@ -26,7 +26,7 @@ export function profileFromTemplate(id: TemplateId, name?: string): TaxProfile {
     p.benefits = { ...p.benefits, ssMonthlyAtFRA: 3800, ssClaimAge: 70 };
     p.accounts = { ...p.accounts, taxDeferred: 3200000, roth: 400000, taxable: 3000000, taxableBasis: 1800000, hsaBalance: 90000, cash: 250000, taxableInterestYield: 0.02, taxableDividendYield: 0.015, withdrawalOrder: ['taxable', 'taxDeferred', 'taxFree'] };
     p.deductions = { ...p.deductions, propertyTax: 14000, charity: 30000, outOfPocketMedical: 6000 };
-    p.health = { coverage: 'marketplace' };
+    p.health = { ...p.health, coverage: 'marketplace' };
     p.plan = { ...p.plan, annualSpending: 180000, otherNetWorth: 1500000 };
     p.plans.rothStrategy = { mode: 'fill-bracket', targetMarginalRate: 0.24, startAge: 60, endAge: 72, annualCap: 0, avoidIRMAA: true };
   }

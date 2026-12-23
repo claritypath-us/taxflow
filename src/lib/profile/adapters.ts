@@ -1,6 +1,7 @@
 import type { ScenarioInputs as TaxLevers } from '../tax-core/types/taxRules';
 import type { ScenarioInputs } from '../types/scenario';
 import { fraFor } from '../sim/socialSecurity';
+import { quotesReady } from '../sim/healthPremium';
 import { PLAN_YEAR, type TaxProfile } from './types';
 
 /**
@@ -71,7 +72,8 @@ export function profileToTaxLevers(p: TaxProfile, overrides: TaxLevers = {}): Ta
  * @returns Scenario inputs for `simulatePath()` / `compare()`.
  */
 export function profileToScenario(p: TaxProfile): ScenarioInputs {
-  const { household: h, benefits: b, accounts: a, deductions: d, plan: pl } = p;
+  const { household: h, benefits: b, accounts: a, deductions: d, plan: pl, health: hl } = p;
+  const quotes = hl.coverage === 'marketplace' && quotesReady(hl.quotes) ? hl.quotes : undefined;
   const age = primaryAge(p);
   const sAge = spouseAge(p);
   return {
@@ -121,6 +123,8 @@ export function profileToScenario(p: TaxProfile): ScenarioInputs {
     mortgageEndAge: d.mortgageEndAge,
     charityAnnual: d.charity,
     outOfPocketMedical: d.outOfPocketMedical,
+    healthQuotes: quotes,
+    baselineMagi: quotes?.magi,
   };
 }
 

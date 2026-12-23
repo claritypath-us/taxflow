@@ -3,6 +3,7 @@ import type { ScenarioInputs } from '../types/scenario';
 import type { SimulationPath } from '../types/path';
 import type { YearState } from '../types/yearState';
 import { simulateYear, type YearReturns } from './simulateYear';
+import { quotesReady } from './healthPremium';
 
 /** Income-tax rate heirs are assumed to pay on inherited pre-tax money. */
 export const HEIR_TAX_RATE = 0.22;
@@ -33,6 +34,16 @@ function synthesizePreSimMAGI(scenario: ScenarioInputs): number {
   return scenario.currentWages + scenario.taxable * 0.02;
 }
 
+/**
+ * Gap between the household's stated MAGI and what the plan works out for the
+ * first year without converting (see `baselineMagi`).
+ */
+function firstYearMagiShift(scenario: ScenarioInputs, ctx: Parameters<typeof simulateYear>[2]): number {
+  if (!scenario.baselineMagi || !quotesReady(scenario.healthQuotes)) return 0;
+  const first = simulateYear(null, { ...scenario, strategy: { mode: 'none' } }, ctx);
+  return first.subsidyLimit > 0 ? scenario.baselineMagi - first.marketplaceMagi : 0;
+}
+
 export function simulatePath(
   scenario: ScenarioInputs,
   rules: TaxRules,
@@ -49,6 +60,7 @@ export function simulatePath(
   let prev: YearState | null = years[years.length - 1] ?? null;
   const horizon = Math.max(1, effectiveScenario.planUntilAge - effectiveScenario.currentAge + 1);
 
+  const magiShift = firstYearMagiShift(effectiveScenario, ctx);
   const seedMAGI = synthesizePreSimMAGI(effectiveScenario);
   const magiHistory: number[] = years.map(y => y.magi); // index = sim year (0-based)
 
@@ -62,7 +74,7 @@ export function simulatePath(
       };
     }
     const magiLookback = i >= 2 ? magiHistory[i - 2] : seedMAGI;
-    const ys = simulateYear(prev, effectiveScenario, ctx, overrideReturns, magiLookback);
+    const ys = simulateYear(prev, effectiveScenario, ctx, overrideReturns, magiLookback, magiShift);
     years.push(ys);
     magiHistory.push(ys.magi);
     prev = ys;
@@ -74,6 +86,8 @@ export function simulatePath(
   let lifetimeIRMAA = 0;
   let lifetimeTax = 0;
   let lifetimeTaxNPV = 0;
+  let lifetimeHealth = 0;
+  let lifetimeHealthNPV = 0;
   let totalConverted = 0;
   let totalRMD = 0;
   let largestSingleYearTax = 0;
@@ -91,6 +105,8 @@ export function simulatePath(
     // NPV in *real* (today's) dollars: deflate nominal back via inflationFactor, then discount.
     const realTax = y.totalTax / y.inflationFactor;
     lifetimeTaxNPV += realTax / Math.pow(1 + discount, i);
+    lifetimeHealth += y.healthPremium;
+    lifetimeHealthNPV += y.healthPremium / y.inflationFactor / Math.pow(1 + discount, i);
     totalConverted += y.conversion;
     totalRMD += y.rmd;
     if (y.totalTax > largestSingleYearTax) {
@@ -113,6 +129,8 @@ export function simulatePath(
     lifetimeIRMAA,
     lifetimeTax,
     lifetimeTaxNPV,
+    lifetimeHealth,
+    lifetimeHealthNPV,
     totalConverted,
     totalRMD,
     endingTaxDeferred: last.close.taxDeferred,

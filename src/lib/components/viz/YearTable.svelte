@@ -25,6 +25,7 @@
       wdTaxFree: y.withdrawal.taxFree / f,
       taxable: y.taxableIncome / f,
       tax: y.totalTax / f,
+      health: y.healthPremium / f,
       mr: y.marginalRate,
       taxDef: y.close.taxDeferred / f,
       taxFree: y.close.taxFree / f,
@@ -32,6 +33,7 @@
       shortfall: y.spendingShortfall / f,
     };
   }) ?? [];
+  $: hasHealth = rows.some(r => r.health > 0);
 </script>
 
 <div class="wrap">
@@ -51,6 +53,7 @@
           <th>WD-Free</th>
           <th>Taxable inc</th>
           <th>Tax</th>
+          {#if hasHealth}<th>Health ins.</th>{/if}
           <th>MR</th>
           <th>Bal Def</th>
           <th>Bal Free</th>
@@ -71,6 +74,7 @@
             <td>{fmt(r.wdTaxFree)}</td>
             <td>{fmt(r.taxable)}</td>
             <td class="tax">{fmt(r.tax)}</td>
+            {#if hasHealth}<td>{fmt(r.health)}</td>{/if}
             <td>{pct(r.mr)}</td>
             <td>{fmt(r.taxDef)}</td>
             <td>{fmt(r.taxFree)}</td>

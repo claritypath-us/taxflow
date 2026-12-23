@@ -9,7 +9,7 @@ One private tax profile that drives three optimizers. **Not a tax-filing app.**
 | Tax profile | Household, income, accounts, deductions, health coverage, assumptions. Multiple saved profiles. | the inputs of all three apps |
 | Tax returns | This year's tax: opportunities, what-ifs, state comparison | `tax-talaivaa` |
 | Social Security | Heat-map grid of claim ages for you and a spouse (working or not), red where you lose the most to green for best, and the savings upside of claiming early | — |
-| Roth conversions | Multi-year conversion plan with RMD and IRMAA, plus a stress test against random markets | `roth-talaivaa` |
+| Roth conversions | What-if sliders linking conversions, income, health premiums, IRMAA, RMDs and lifespan; multi-year plan; stress test against random markets | `roth-talaivaa` |
 
 Built for all taxpayers, with extra coverage for high-net-worth and retired HNW households
 (taxable-account yield drag, NIIT, 0% gain harvesting, QCDs,
@@ -20,14 +20,18 @@ DAF bunching, basis step-up, estate exposure, state retirement-income exclusions
 - **Social Security grid.** Each box is the expected total you and your heirs are left with, in today's dollars,
   compared with the best (★) choice. `−$73k` means about $73,000 less. The total is savings plus Social Security
   collected, after spending and taxes, averaged over how long each person might live. Red loses the most, green is best.
+- **Roth what-if.** Every result compares your sliders with not converting, in today's dollars, after the tax due on
+  whatever is left in pre-tax accounts. "Ahead from age" is the age from which converting stays ahead. Pre-tax and Roth
+  money grow at the same rate here, so the result shows the effect of tax and premiums alone.
 - **Roth stress test.** Replays the plan through many random markets. The baseline is the same plan with no
   conversions, run against the same market returns. The results are flagged when the plan or market
   assumptions change after a run.
 
-## Not modeled
+## Health premiums before Medicare
 
-Marketplace (ACA) health premiums and the premium tax credit are deliberately not modeled: real quotes depend on plan,
-ZIP code and age, and an estimate would mislead. The profile keeps only the coverage type (used for HSA tips).
+TAXFLOW never estimates a marketplace (ACA) premium. You enter four numbers from your marketplace account: income,
+premium at that income, the income where the subsidy ends, and the full price. Between those points the premium follows
+the legal income-share table; above the limit you pay full price. Without quotes, premiums are left out.
 
 ## Stack
 

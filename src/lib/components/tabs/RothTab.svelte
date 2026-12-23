@@ -5,6 +5,7 @@
   import { activeProfile } from '../../stores/profiles';
   import { rmdStartAge } from '../../sim/rmd';
   import StrategyPanel from '../roth/StrategyPanel.svelte';
+  import WhatIf from '../roth/WhatIf.svelte';
   import QuickVerdict from '../roth/QuickVerdict.svelte';
   import MCControls from '../common/MCControls.svelte';
   import HowToRead from '../viz/HowToRead.svelte';
@@ -16,8 +17,8 @@
   import MCSummaryCards from '../viz/MCSummaryCards.svelte';
   import FanChart from '../viz/FanChart.svelte';
 
-  type View = 'plan' | 'details' | 'stress';
-  let view = $state<View>('plan');
+  type View = 'whatif' | 'plan' | 'details' | 'stress';
+  let view = $state<View>('whatif');
 
   /** True when the plan or market assumptions changed after the results on screen were run. */
   const stale = $derived($mcResultStore != null && $mcRunKeyStore != null && $mcRunKeyStore !== mcInputKey($scenarioStore, $mcConfigStore));
@@ -36,6 +37,7 @@
   });
   const rmdAge = $derived(rmdStartAge($activeProfile.household.birthYear));
   const TABS: Array<{ id: View; label: string }> = [
+    { id: 'whatif', label: 'What-if' },
     { id: 'plan', label: 'Plan' },
     { id: 'details', label: 'Year by year' },
     { id: 'stress', label: 'Stress test' },
@@ -57,6 +59,8 @@
 
   {#if !$rulesStore}
     <p class="card text-slate-600">Loading tax rules…</p>
+  {:else if view === 'whatif'}
+    <WhatIf />
   {:else}
     <div class="grid lg:grid-cols-[360px_1fr] gap-4 items-start">
       <div class="space-y-4">

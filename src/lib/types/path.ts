@@ -11,6 +11,10 @@ export interface SimulationPath {
   lifetimeIRMAA: number;
   lifetimeTax: number;       // includes IRMAA
   lifetimeTaxNPV: number;    // discounted to today's $ at the scenario's discount rate
+  /** Health premiums before Medicare, nominal. */
+  lifetimeHealth: number;
+  /** Same, discounted to today's $ like `lifetimeTaxNPV`. */
+  lifetimeHealthNPV: number;
   totalConverted: number;
   totalRMD: number;
 
