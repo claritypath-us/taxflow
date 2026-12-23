@@ -23,6 +23,8 @@ DAF bunching, basis step-up, estate exposure, state retirement-income exclusions
 - **Roth what-if.** Every result compares your sliders with not converting, in today's dollars, after the tax due on
   whatever is left in pre-tax accounts. "Ahead from age" is the age from which converting stays ahead. Pre-tax and Roth
   money grow at the same rate here, so the result shows the effect of tax and premiums alone.
+  The table under the result splits it into causes; each effect includes the growth that money would have earned.
+  "My spouse lives until I am" shows what filing as single does to both sides of the comparison.
 - **Roth stress test.** Replays the plan through many random markets. The baseline is the same plan with no
   conversions, run against the same market returns. The results are flagged when the plan or market
   assumptions change after a run.

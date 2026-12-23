@@ -11,8 +11,8 @@
   import { deathProbability, longevity } from '../../sim/longevity';
   import { rmdStartAge } from '../../sim/rmd';
   import {
-    evaluate, leversFromPlan, leversToStrategy, medicareSwitchAge, runBaseline, subsidyRoom, sweepMax,
-    WHATIF_LAST_AGE, type Phase, type WhatIfLevers, type WhatIfOption, type WhatIfSearch,
+    evaluate, leversFromPlan, leversToStrategy, medicareSwitchAge, runBaseline, spouseDies, subsidyRoom, sweepMax,
+    WHATIF_LAST_AGE, type GainPart, type Phase, type WhatIfLevers, type WhatIfOption, type WhatIfSearch,
   } from '../../sim/whatIf';
   import type { WhatIfReply, WhatIfRequest } from '../../sim/whatIf.worker';
   import type { YearState } from '../../types/yearState';
@@ -109,10 +109,39 @@
   const tooLow = $derived(none != null && hasQuotes && none.years[0].marketplaceMagi < none.years[0].subsidyLimit / 4);
 
   const life = $derived(longevity(base.currentAge, household.sex, household.longevityOutlook));
+  /** The spouse is set to die before the chosen lifespan. */
+  const alone = $derived(levers != null && spouseDies(base, levers));
+  /** The subsidy limit is for today's household, so an earlier death is not offered while it applies. */
+  const minSpouseUntil = $derived(hasQuotes ? Math.max(base.currentAge, switchAge - 1) : base.currentAge);
+
+  /** Conversions that actually happen, in the dollars of each year. */
+  const converted = $derived.by(() => {
+    const ys = now?.path.years.filter(y => y.conversion > 1) ?? [];
+    return { years: ys.length, total: ys.reduce((t, y) => t + y.conversion, 0), first: ys[0]?.age, last: ys[ys.length - 1]?.age };
+  });
+  /** Slider amounts that the start and stop ages switch off. */
+  const cancelled = $derived.by((): string => {
+    if (!levers) return '';
+    if (levers.endAge < levers.startAge) return 'You stop before you start, so nothing is converted.';
+    if (!preMedicare) return '';
+    if (levers.after > 0 && levers.endAge < switchAge) return `Stopping after ${levers.endAge} cancels the ${shortUsd(levers.after)} a year from age ${switchAge}. The choices compared on this page also stop at ${levers.endAge}.`;
+    if (levers.before > 0 && levers.startAge >= switchAge) return `Starting at ${levers.startAge} cancels the ${shortUsd(levers.before)} a year before Medicare.`;
+    return '';
+  });
+
+  const PART_TEXT: Record<GainPart['id'], string> = {
+    taxNow: 'Income tax in the years you convert',
+    health: 'Health premiums before Medicare',
+    taxLater: 'Income tax in all other years',
+    irmaa: 'Medicare surcharges (IRMAA)',
+    heirs: 'Tax on pre-tax money left at the end',
+    other: 'Accounts growing at different rates, and unpaid spending',
+  };
+
   /** Chance that at least one partner lives to the primary's given age. */
   function chanceToReach(age: number): number {
     let me = 1;
-    let them = base.spouseAge > 0 ? 1 : 0;
+    let them = base.spouseAge > 0 && !alone ? 1 : 0;
     for (let i = 0; i < age - base.currentAge; i++) {
       me *= 1 - deathProbability(base.currentAge + i, household.sex, household.longevityOutlook);
       them *= 1 - deathProbability(base.spouseAge + i, household.spouseSex, household.spouseLongevityOutlook);
@@ -133,7 +162,7 @@
     return now.path.years.filter(y => y.age <= levers.liveUntil).map((y, i) => {
       const f = y.inflationFactor;
       const oldest = Math.max(y.age, y.spouseAge ?? 0);
-      const irmaa = base.includeIRMAA && oldest + 2 >= MEDICARE_AGE ? irmaaNoSurchargeCeiling(base.filingStatus, y.year + 2, rate) : null;
+      const irmaa = base.includeIRMAA && oldest + 2 >= MEDICARE_AGE ? irmaaNoSurchargeCeiling(alone && y.age + 2 > levers.spouseUntil ? 'single' : base.filingStatus, y.year + 2, rate) : null;
       const limit = y.subsidyLimit > 0 ? y.subsidyLimit : irmaa;
       return {
         age: y.age, rmd: y.rmd / f, conversion: y.conversion / f,
@@ -169,8 +198,8 @@
   function savePlan(): void {
     if (!levers) return;
     const strategy = leversToStrategy(levers, switchAge);
-    const { liveUntil, heirTaxRate, annualSpending, growth, baselineMagi } = $whatIfEdits;
-    const rest: Partial<WhatIfLevers> = { liveUntil, heirTaxRate, annualSpending, growth, baselineMagi };
+    const { liveUntil, spouseUntil, heirTaxRate, annualSpending, growth, baselineMagi } = $whatIfEdits;
+    const rest: Partial<WhatIfLevers> = { liveUntil, spouseUntil, heirTaxRate, annualSpending, growth, baselineMagi };
     $activeProfile.plans.rothStrategy = strategy;
     $whatIfEdits = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
     saved = true;
@@ -191,6 +220,10 @@
           onchange={(v) => { set({ after: v }); phasePick = 'after'; }} />
         <SliderNum label="Start at age" kind="int" value={levers.startAge} min={base.currentAge} max={90} step={1} onchange={(v) => set({ startAge: v })} />
         <SliderNum label="Stop after age" kind="int" value={levers.endAge} min={base.currentAge} max={90} step={1} onchange={(v) => set({ endAge: v })} />
+        {#if converted.years > 0}
+          <p class="text-sm">Converts <strong>{shortUsd(converted.total)}</strong> in total: {converted.years} {converted.years === 1 ? `year, at age ${converted.first}` : `years, ages ${converted.first} to ${converted.last}`}.</p>
+        {/if}
+        {#if cancelled}<p class="text-sm text-amber-900" role="status">{cancelled}</p>{/if}
         {#if hasQuotes}
           <Toggle label="Never cross the subsidy limit" bind:checked={() => levers.keepSubsidy, (v) => set({ keepSubsidy: v })} help="Trims the conversion in any year it would cost you the subsidy." />
         {/if}
@@ -205,6 +238,11 @@
         <h2 id="wi-life" class="h-section">What if…</h2>
         <SliderNum label="I live to age" kind="int" value={levers.liveUntil} min={base.currentAge + 1} max={WHATIF_LAST_AGE} boxMax={WHATIF_LAST_AGE} step={1} onchange={(v) => set({ liveUntil: Math.max(base.currentAge + 1, v) })}
           help={`Half of people like you reach ${life.median}, one in four reach ${life.oneInFour}.`} />
+        {#if base.spouseAge > 0 && levers.liveUntil > minSpouseUntil}
+          <SliderNum label="My spouse lives until I am" kind="int" value={alone ? levers.spouseUntil : levers.liveUntil} min={minSpouseUntil} max={levers.liveUntil} boxMax={levers.liveUntil} step={1}
+            onchange={(v) => set({ spouseUntil: v >= levers.liveUntil ? 0 : Math.max(minSpouseUntil, v) })}
+            help={alone ? `From age ${levers.spouseUntil + 1} you file as single, get the larger Social Security benefit and spend ${Math.round((base.survivorSpendingPct ?? 0.75) * 100)}% as much.` : 'You both live as long. Move it down to see what filing as single does.'} />
+        {/if}
         {#if hasQuotes}
           <SliderNum label="My income before converting (MAGI)" value={levers.baselineMagi || Math.round(none.years[0].marketplaceMagi)} min={0} max={Math.round((currentIncomeLimit(base) ?? 100000) * 1.5 / 1000) * 1000} step={500} onchange={(v) => set({ baselineMagi: v })}
             help="This year. Later years follow your plan." />
@@ -238,7 +276,7 @@
           <p class="mt-1">Move a conversion slider to see what it costs and when it pays back.</p>
         {:else if now.paybackAge != null}
           <h2 class="h-section">Worth it if you live past {now.paybackAge}</h2>
-          <p class="mt-1">You end up <strong>{shortUsd(now.gain)}</strong> ahead at {levers.liveUntil}. The chance is {chanceText(now.paybackAge)} {base.spouseAge > 0 ? 'that at least one of you lives' : 'that you live'} to {now.paybackAge}.</p>
+          <p class="mt-1">You end up <strong>{shortUsd(now.gain)}</strong> ahead at {levers.liveUntil}. The chance is {chanceText(now.paybackAge)} {base.spouseAge > 0 && !alone ? 'that at least one of you lives' : 'that you live'} to {now.paybackAge}.</p>
         {:else}
           <h2 class="h-section">Not worth it by age {levers.liveUntil}</h2>
           <p class="mt-1">You would be <strong>{shortUsd(Math.abs(now.gain))}</strong> behind compared with not converting.</p>
@@ -280,18 +318,25 @@
           </dl>
         {/if}
         {#if converting}
-          <h3 class="text-sm font-semibold mt-4">Over your lifetime, compared with not converting</h3>
-          <dl class="grid grid-cols-2 xl:grid-cols-4 gap-3 mt-2">
-            {#each [
-              { t: 'Income tax', v: now.extraTax, show: true },
-              { t: 'Health premiums before Medicare', v: now.extraHealth, show: hasQuotes },
-              { t: 'Medicare surcharges (IRMAA)', v: now.extraIrmaa, show: base.includeIRMAA },
-              { t: 'RMDs', v: now.extraRmd, show: true },
-            ].filter(k => k.show) as k (k.t)}
-              <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">{k.t}</dt><dd class="text-lg font-semibold tabular-nums">{signedUsd(k.v)}</dd></div>
-            {/each}
-          </dl>
-          <p class="text-xs text-slate-500 mt-2">Today's dollars, to age {levers.liveUntil}.</p>
+          <h3 class="text-sm font-semibold mt-4">What makes up the {signedUsd(now.gain)}</h3>
+          <table class="w-full text-sm tabular-nums mt-1">
+            <thead><tr class="text-left text-xs text-slate-500 border-b border-slate-200">
+              <th class="py-2 pr-3 font-medium">Compared with not converting</th>
+              <th class="py-2 pr-3 font-medium text-right">Paid or saved</th>
+              <th class="py-2 font-medium text-right">Effect at {levers.liveUntil}</th>
+            </tr></thead>
+            <tbody>
+              {#each now.parts as p (p.id)}
+                <tr class="border-b border-slate-100">
+                  <td class="py-1.5 pr-3">{PART_TEXT[p.id]}</td>
+                  <td class="py-1.5 pr-3 text-right">{p.id === 'other' ? '' : signedUsd(p.paid)}</td>
+                  <td class="py-1.5 text-right">{signedUsd(p.effect)}</td>
+                </tr>
+              {/each}
+            </tbody>
+            <tfoot><tr class="font-semibold"><td class="py-2 pr-3">Net gain</td><td></td><td class="py-2 text-right">{signedUsd(now.gain)}</td></tr></tfoot>
+          </table>
+          <p class="text-xs text-slate-500 mt-1">Today's dollars. Plus leaves you with more, minus with less. The effect includes the growth that money would have earned by {levers.liveUntil}. Your lifetime RMDs change by {signedUsd(now.extraRmd)}.</p>
         {/if}
       </section>
 

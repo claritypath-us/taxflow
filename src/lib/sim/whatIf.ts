@@ -20,6 +20,8 @@ export interface WhatIfLevers {
   keepSubsidy: boolean;
   /** Age the money has to last to, and at which results are compared. */
   liveUntil: number;
+  /** Primary's age in the spouse's last year of life; 0 = the spouse lives as long. Couples only. */
+  spouseUntil: number;
   /** Income tax rate on whatever is left in pre-tax accounts. */
   heirTaxRate: number;
   annualSpending: number;
@@ -30,6 +32,15 @@ export interface WhatIfLevers {
   growth: number;
   /** MAGI this year before converting; 0 = as the plan works it out. */
   baselineMagi: number;
+}
+
+/** One line of the explanation of a gain. Positive amounts help, negative ones hurt. */
+export interface GainPart {
+  id: 'taxNow' | 'taxLater' | 'health' | 'irmaa' | 'heirs' | 'other';
+  /** Today's dollars as they are paid or saved. */
+  paid: number;
+  /** The same money at the chosen lifespan, with the growth it would have earned. */
+  effect: number;
 }
 
 /** Outcome of one conversion plan against not converting. */
@@ -46,6 +57,8 @@ export interface WhatIfOutcome {
   extraHealth: number;
   extraIrmaa: number;
   extraRmd: number;
+  /** What the gain is made of; the effects add up to `gain`. */
+  parts: GainPart[];
 }
 
 /** A value at an age. */
@@ -117,6 +130,7 @@ export function leversFromPlan(base: ScenarioInputs, path: SimulationPath, rmdAg
   const s = base.strategy;
   const shared = {
     liveUntil: Math.min(WHATIF_LAST_AGE, Math.max(base.planUntilAge, base.currentAge + 1)),
+    spouseUntil: 0,
     heirTaxRate: HEIR_TAX_RATE,
     annualSpending: base.annualSpending,
     growth: base.returnTaxDeferred,
@@ -152,6 +166,11 @@ export function leversFromPlan(base: ScenarioInputs, path: SimulationPath, rmdAg
   };
 }
 
+/** Whether the sliders have the spouse dying before the chosen lifespan. */
+export function spouseDies(base: ScenarioInputs, l: WhatIfLevers): boolean {
+  return base.spouseAge > 0 && l.spouseUntil >= base.currentAge && l.spouseUntil < l.liveUntil;
+}
+
 /**
  * Apply the sliders to the profile's scenario.
  * @param base Scenario from the profile.
@@ -170,6 +189,7 @@ export function whatIfScenario(base: ScenarioInputs, l: WhatIfLevers, strategy: 
     // The taxable account keeps its distance from the pre-tax return set in the profile.
     returnTaxable: base.returnTaxable + l.growth - base.returnTaxDeferred,
     baselineMagi: l.baselineMagi || undefined,
+    spouseDeathAge: spouseDies(base, l) ? base.spouseAge + l.spouseUntil - base.currentAge : undefined,
   };
 }
 
@@ -186,6 +206,46 @@ function worthByYear(path: SimulationPath, heirTaxRate: number): number[] {
     const net = y.close.taxDeferred * (1 - heirTaxRate) + y.close.taxFree + y.close.taxable;
     return net / y.inflationFactor - unmet;
   });
+}
+
+/**
+ * Split a gain into its causes. Every dollar paid earlier also loses the growth
+ * it would have earned until the chosen lifespan.
+ * @param path Plan with conversions.
+ * @param none The same years without them.
+ * @param last Index of the final year counted.
+ * @param l Slider values.
+ * @param gain Total to explain; what the causes do not cover is returned as `other`.
+ * @returns The non-zero parts, in reading order.
+ */
+function explainGain(path: SimulationPath, none: SimulationPath, last: number, l: WhatIfLevers, gain: number): GainPart[] {
+  const end = path.years[last].inflationFactor;
+  const total = (id: GainPart['id'], f: (y: YearState) => number, counts: (y: YearState) => boolean = () => true): GainPart => {
+    let paid = 0;
+    let effect = 0;
+    for (let i = 0; i <= last; i++) {
+      const y = path.years[i];
+      if (!counts(y)) continue;
+      const saved = f(none.years[i]) - f(y);
+      paid += saved / y.inflationFactor;
+      effect += (saved * Math.pow(1 + l.growth, last - i + 1)) / end;
+    }
+    return { id, paid, effect };
+  };
+  const tax = (y: YearState): number => y.federalTax + y.stateTax;
+  const converts = (y: YearState): boolean => y.conversion > 1;
+  const heirs = ((none.years[last].close.taxDeferred - path.years[last].close.taxDeferred) * l.heirTaxRate) / end;
+  const parts: GainPart[] = [
+    total('taxNow', tax, converts),
+    total('health', y => y.healthPremium),
+    total('taxLater', tax, y => !converts(y)),
+    total('irmaa', y => y.irmaaPartB + y.irmaaPartD),
+    { id: 'heirs', paid: heirs, effect: heirs },
+  ];
+  // Accounts growing at different rates, or spending that could not be paid.
+  const other = gain - parts.reduce((t, p) => t + p.effect, 0);
+  parts.push({ id: 'other', paid: 0, effect: other });
+  return parts.filter(p => Math.abs(p.effect) >= 500 || Math.abs(p.paid) >= 500);
 }
 
 /**
@@ -223,6 +283,7 @@ export function evaluate(
     extraHealth: extra(y => y.healthPremium),
     extraIrmaa: extra(y => y.irmaaPartB + y.irmaaPartD),
     extraRmd: extra(y => y.rmd),
+    parts: explainGain(path, none, last, l, advantage[last].value),
   };
 }
 

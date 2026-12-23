@@ -127,6 +127,28 @@ describe('what-if', () => {
     expect(premium(room + 200)).toBeCloseTo(32400, 0);
   });
 
+  it('explains the gain: causes add up, with nothing left over when all money grows alike', () => {
+    const l = { ...levers, before: 180000, after: 0, startAge: 60, endAge: 62, liveUntil: 84 };
+    for (const lv of [l, { ...l, spouseUntil: 75 }, { ...l, endAge: 70, after: 40000 }]) {
+      const o = evaluate(s, lv, runBaseline(s, lv, rules, 2026), rules, 2026);
+      expect(o.parts.reduce((t, p) => t + p.effect, 0)).toBeCloseTo(o.gain, -3);
+      expect(o.parts.find(p => p.id === 'other')).toBeUndefined();
+      expect(o.parts.find(p => p.id === 'health')!.paid).toBeCloseTo(-o.extraHealth, 2);
+    }
+  });
+
+  it('files as single after the spouse dies, which makes converting worth more', () => {
+    const l = { ...levers, before: 180000, after: 0, startAge: 60, endAge: 62, liveUntil: 84 };
+    const gain = (spouseUntil: number): number => {
+      const lv = { ...l, spouseUntil };
+      return evaluate(s, lv, runBaseline(s, lv, rules, 2026), rules, 2026).gain;
+    };
+    expect(gain(75)).toBeGreaterThan(gain(0));
+    expect(gain(84)).toBe(gain(0));
+    const y = runBaseline(s, { ...l, spouseUntil: 75 }, rules, 2026).years;
+    expect(y[16].spendingNeeded / y[16].inflationFactor).toBeCloseTo(0.75 * y[15].spendingNeeded / y[15].inflationFactor, 0);
+  });
+
   it('search: best point tops the curve, options match a direct run, under-limit keeps the subsidy', () => {
     const r = search(s, levers, rules, 2026, 'before');
     const top = Math.max(...r.curve.map(p => p.gain));
