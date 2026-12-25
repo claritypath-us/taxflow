@@ -4,7 +4,7 @@
  *  - Same-origin assets & YAML configs: stale-while-revalidate.
  * Bump CACHE on each release that must evict old assets.
  */
-const CACHE = 'taxflow-v2';
+const CACHE = 'taxflow-v3';
 
 self.addEventListener('install', () => self.skipWaiting());
 

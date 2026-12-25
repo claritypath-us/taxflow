@@ -28,7 +28,7 @@
   <header class="bg-teal-800 text-white sticky top-0 z-40 pt-[env(safe-area-inset-top)] no-print">
     <div class="max-w-6xl mx-auto px-3 md:px-4 py-2 flex items-center gap-2 md:gap-4">
       <a href="#/profile" class="flex items-center gap-2 shrink-0" aria-label="TAXFLOW home">
-        <img src={`${import.meta.env.BASE_URL}brand/emblem.png`} alt="" width="36" height="36" class="rounded-full bg-[#eefff6]" />
+        <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="" width="36" height="36" class="rounded-lg" />
         <span class="leading-tight">
           <span class="block font-bold text-lg tracking-wide">TAXFLOW</span>
           <span class="hidden sm:block text-[10px] uppercase tracking-widest opacity-75 -mt-0.5">by ClarityPath</span>
